@@ -5,14 +5,23 @@ func _initialize() -> void:
 	var cooldown_value := 0.0
 	var map_scene: Node2D = load("res://scripts/infinity_map.gd").new()
 	map_scene.build()
-	if map_scene.map_bounds.size.x < 1200.0 or map_scene.map_bounds.size.y < 700.0:
+	if map_scene.map_bounds.size.x < 2400.0 or map_scene.map_bounds.size.y < 2400.0:
 		failures.append("map is not larger: %s" % str(map_scene.map_bounds.size))
+	if map_scene.HALF_WIDTH < 80.0:
+		failures.append("track is not wider")
+	if map_scene.start_position != map_scene.finish_position:
+		failures.append("start and end are not the same place")
 	if not map_scene.is_on_track(map_scene.start_position):
 		failures.append("start is off the track")
 	if not map_scene.is_on_track(map_scene.note_position):
 		failures.append("note is off the track")
-	if not map_scene.is_on_track(Vector2.ZERO):
-		failures.append("center is off the track")
+	if map_scene.is_on_track(Vector2.ZERO):
+		failures.append("circle hole should not be track")
+	for i in range(16):
+		var sample: Vector2 = Vector2.RIGHT.rotated(TAU * float(i) / 16.0) * map_scene.RADIUS
+		if not map_scene.is_on_track(sample):
+			failures.append("circle sample off track")
+			break
 	map_scene.free()
 
 	var packed: PackedScene = load("res://scenes/level.tscn")
@@ -31,6 +40,8 @@ func _initialize() -> void:
 	var bounds: Rect2 = level.get_node("InfinityMap").map_bounds
 	if view.x >= bounds.size.x or view.y >= bounds.size.y:
 		failures.append("camera still shows the whole map")
+	if camera.global_position.distance_to(head.global_position) > 8.0:
+		failures.append("camera is not attached to the snake")
 
 	var start_pos: Vector2 = head.global_position
 	var start_rot: float = head.rotation
@@ -50,6 +61,10 @@ func _initialize() -> void:
 	head.move_step(0.2)
 	if head.rotation <= before_right:
 		failures.append("right steer did not turn the snake")
+	await process_frame
+	await process_frame
+	if camera.global_position.distance_to(head.global_position) > 4.0:
+		failures.append("camera did not follow the snake")
 
 	var length_before_boost: int = head.get_length()
 	if not head.try_start_boost():
@@ -104,6 +119,25 @@ func _initialize() -> void:
 		kinds[str(food.get_meta("kind"))] = true
 	if not kinds.has("red") or not kinds.has("yellow") or not kinds.has("green"):
 		failures.append("level is missing one of the three apples")
+
+	var eaten: Node2D = level.foods[0]
+	var eaten_id := eaten.get_instance_id()
+	var eaten_kind := str(eaten.get_meta("kind"))
+	var eaten_position: Vector2 = eaten.global_position
+	level.on_food_eaten(eaten)
+	await process_frame
+	if is_instance_id_valid(eaten_id):
+		failures.append("collected apple did not disappear")
+	var replacement: Node2D = null
+	for food in level.foods:
+		if str(food.get_meta("kind")) == eaten_kind:
+			replacement = food
+	if replacement == null:
+		failures.append("apple did not respawn")
+	elif replacement.global_position.distance_to(eaten_position) < 40.0:
+		failures.append("apple respawned at the collected place")
+	elif not level.get_node("InfinityMap").is_on_track(replacement.global_position):
+		failures.append("respawned apple is off the map")
 
 	var labels := level.find_children("*", "Label", true, false)
 	for label in labels:
