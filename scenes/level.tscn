@@ -1,8 +1,9 @@
-[gd_scene load_steps=6 format=3 uid="uid://rvvcdu10webb"]
+[gd_scene load_steps=7 format=3 uid="uid://rvvcdu10webb"]
 
 [ext_resource type="Script" uid="uid://bf6rrdy7kng0h" path="res://scripts/level.gd" id="1_mx8sn"]
 [ext_resource type="Script" uid="uid://cinfmap0path001" path="res://scripts/infinity_map.gd" id="2_map"]
 [ext_resource type="PackedScene" uid="uid://b4dl6dnvlnoqa" path="res://scenes/player/head_snake.tscn" id="3_head"]
+[ext_resource type="Script" uid="uid://dh8vnnm3ndcau" path="res://scripts/player/camera_2d.gd" id="4_cam"]
 
 [node name="Level" type="Node"]
 script = ExtResource("1_mx8sn")
@@ -19,7 +20,7 @@ grow_vertical = 2
 color = Color(0.04, 0.05, 0.07, 1)
 
 [node name="Camera2D" type="Camera2D" parent="."]
-position = Vector2(0, 0)
+script = ExtResource("4_cam")
 
 [node name="InfinityMap" type="Node2D" parent="."]
 script = ExtResource("2_map")

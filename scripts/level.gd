@@ -1,9 +1,10 @@
 extends Node
 
 const FOOD_SCENE := preload("res://scenes/food/food.tscn")
+const APPLE_KINDS := ["red", "yellow", "green"]
 
 var pause_menu_scene = preload("res://scenes/ui/pause_menu.tscn")
-var food_instance: Node2D = null
+var foods: Array[Node2D] = []
 var result_shown: bool = false
 
 @onready var map: Node2D = $InfinityMap
@@ -11,13 +12,15 @@ var result_shown: bool = false
 @onready var note_marker: Node2D = $Note
 @onready var note_label: Label = $UI/NoteLabel
 @onready var result_label: Label = $UI/ResultLabel
+@onready var camera: Camera2D = $Camera2D
 
 
 func _ready() -> void:
 	randomize()
 	_setup_note()
-	_spawn_food()
-	head.bind_pickups(_food_cell(), map.note_cell(), note_marker.visible)
+	for kind in APPLE_KINDS:
+		_spawn_food(kind)
+	head.bind_pickups(foods, map.note_position, note_marker.visible)
 	if GameState.note_collected:
 		note_label.text = "Note: Pass through the center."
 		note_label.visible = true
@@ -31,12 +34,15 @@ func _input(event: InputEvent) -> void:
 		add_child(pause_menu_scene.instantiate())
 
 
-func on_food_eaten() -> void:
-	if food_instance and is_instance_valid(food_instance):
-		food_instance.queue_free()
-		food_instance = null
-	_spawn_food()
-	head.set_food_cell(_food_cell())
+func on_food_eaten(food: Node2D) -> void:
+	var kind := "red"
+	if food and food.has_meta("kind"):
+		kind = str(food.get_meta("kind"))
+	foods.erase(food)
+	if food and is_instance_valid(food):
+		food.queue_free()
+	_spawn_food(kind)
+	head.set_foods(foods)
 
 
 func on_note_collected() -> void:
@@ -57,34 +63,43 @@ func on_center_passed() -> void:
 
 
 func _setup_note() -> void:
-	note_marker.position = map.cell_to_world(map.note_cell())
+	note_marker.position = map.note_position
 	note_marker.visible = not GameState.note_collected
 
 
-func _spawn_food() -> void:
-	var cell := _pick_food_cell()
-	food_instance = FOOD_SCENE.instantiate()
-	add_child(food_instance)
-	food_instance.position = map.cell_to_world(cell)
-	food_instance.set_meta("cell", cell)
+func _spawn_food(kind: String) -> void:
+	var food := FOOD_SCENE.instantiate()
+	add_child(food)
+	food.position = _pick_food_position()
+	food.set_meta("kind", kind)
+	_tint_food(food, kind)
+	foods.append(food)
 
 
-func _food_cell() -> Vector2i:
-	if food_instance and food_instance.has_meta("cell"):
-		return food_instance.get_meta("cell")
-	return Vector2i(9999, 9999)
+func _tint_food(food: Node2D, kind: String) -> void:
+	var sprite := food.get_node_or_null("Sprite2D") as Sprite2D
+	if sprite == null:
+		return
+	if kind == "red":
+		sprite.modulate = Color(1.0, 0.25, 0.22, 1.0)
+	elif kind == "yellow":
+		sprite.modulate = Color(1.0, 0.86, 0.2, 1.0)
+	else:
+		sprite.modulate = Color(0.35, 0.9, 0.32, 1.0)
 
 
-func _pick_food_cell() -> Vector2i:
-	var blocked := {}
-	for cell in head.body_cells:
-		blocked[cell] = true
-	if note_marker.visible:
-		blocked[map.note_cell()] = true
-	var options: Array[Vector2i] = []
-	for cell in map.path_cells:
-		if not blocked.has(cell):
-			options.append(cell)
-	if options.is_empty():
-		return map.path_cells[0]
-	return options[randi() % options.size()]
+func _pick_food_position() -> Vector2:
+	for _attempt in range(24):
+		var point: Vector2 = map.random_track_point()
+		if point.distance_to(head.global_position) < 48.0:
+			continue
+		if note_marker.visible and point.distance_to(map.note_position) < 28.0:
+			continue
+		var crowded := false
+		for food in foods:
+			if food and is_instance_valid(food) and point.distance_to(food.position) < 36.0:
+				crowded = true
+				break
+		if not crowded:
+			return point
+	return map.random_track_point()
