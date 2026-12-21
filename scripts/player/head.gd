@@ -1,180 +1,209 @@
 extends CharacterBody2D
 
-# Скорость движения змейки
-var speed: float = 150.0
-# Базовая скорость (для сброса после ускорения)
-var base_speed: float = 150.0
-# Скорость при ускорении
-var boost_speed: float = 300.0
-# Скорость поворота (в радианах в секунду)
-var rotation_speed: float = 5  
-# Плавность поворота
-var rotation_smoothness: float = 10.0
-# Целевой угол поворота
-var target_rotation: float = 0.0
+const STEP_TIME := 0.16
+const START_LENGTH := 3
 
-# Таймер для эффекта замедления
-var slow_timer: Timer
-var is_slowed: bool = false
-var current_slow_factor: float = 1.0
-
-# Система тела змейки
 @export var segment_scene: PackedScene
 @export var game_over_ui_scene: PackedScene
-@export var pause_ui_scene: PackedScene
-@onready var label: Label = %Label
 
+var map: Node2D
 var segments: Array[Node2D] = []
-var segment_positions: Array[Vector2] = []
-var segment_rotations: Array[float] = []
-var segment_distance: float = 20.0
+var body_cells: Array[Vector2i] = []
+var prev_cell: Vector2i = Vector2i.ZERO
+var pending_turn: int = 0
+var step_timer: float = 0.0
 var is_alive: bool = true
-var is_boosting: bool = false
-var pause_ui_instance: Node = null
+var grow_pending: int = 0
+var food_cell: Vector2i = Vector2i(9999, 9999)
+var note_cell: Vector2i = Vector2i(9999, 9999)
+var note_present: bool = false
 
-var count_circle: int = 0
 
-func _ready():
+func _ready() -> void:
 	add_to_group("player")
-	target_rotation = deg_to_rad(0)
-	rotation = target_rotation
-	
-	segment_positions.append(global_position)
-	segment_rotations.append(rotation)
-	
-	# Создаем таймер для эффекта замедления
-	slow_timer = Timer.new()
-	slow_timer.one_shot = true
-	slow_timer.timeout.connect(_on_slow_timer_timeout)
-	add_child(slow_timer)
-	
-	for i in range(3):
-		add_segment()
+	map = get_parent().get_node("InfinityMap")
+	_place_start()
 
-func _physics_process(delta):
-	if not is_alive or get_tree().paused:  # Не двигаемся если умер или пауза
+
+func bind_pickups(next_food: Vector2i, next_note: Vector2i, has_note: bool) -> void:
+	food_cell = next_food
+	note_cell = next_note
+	note_present = has_note
+
+
+func set_food_cell(next_food: Vector2i) -> void:
+	food_cell = next_food
+
+
+func get_length() -> int:
+	return body_cells.size()
+
+
+func request_turn(turn: int) -> void:
+	pending_turn = turn
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if not is_alive or get_tree().paused:
 		return
-		
-	handle_input(delta)
-	apply_rotation(delta)
-	
-	# Устанавливаем скорость в зависимости от состояния ускорения и замедления
-	var current_speed = speed * current_slow_factor
-	var current_boost_speed = boost_speed * current_slow_factor
-	
-	if is_boosting:
-		velocity = transform.x * current_boost_speed
-	else:
-		velocity = transform.x * current_speed
-	move_and_slide()
-	
-	# ПРОВЕРКА СТЕНЫ
-	if get_slide_collision_count() > 0:
+	if event.is_action_pressed("ui_left"):
+		pending_turn = -1
+	elif event.is_action_pressed("ui_right"):
+		pending_turn = 1
+
+
+func _physics_process(delta: float) -> void:
+	if not is_alive or get_tree().paused:
+		return
+	step_timer += delta
+	if step_timer >= STEP_TIME:
+		step_timer -= STEP_TIME
+		step_once()
+
+
+func step_once() -> void:
+	if not is_alive or body_cells.is_empty():
+		return
+
+	var head_cell: Vector2i = body_cells[0]
+	var next_cell := _choose_next_cell(head_cell, prev_cell, pending_turn)
+	pending_turn = 0
+
+	if next_cell == head_cell:
 		game_over()
-	
-	update_segments()
+		return
 
-# Новый метод для применения эффекта замедления
-func apply_slow_effect(slow_factor: float, duration: float):
-	current_slow_factor = slow_factor
-	is_slowed = true
-	
-	# Перезапускаем таймер, если эффект уже активен
-	if slow_timer.time_left > 0:
-		slow_timer.start(duration)
+	var will_grow := grow_pending > 0 or next_cell == food_cell
+	if _hits_tail(next_cell, will_grow):
+		game_over()
+		return
+
+	prev_cell = head_cell
+	body_cells.insert(0, next_cell)
+	if will_grow:
+		if grow_pending > 0:
+			grow_pending -= 1
 	else:
-		slow_timer.start(duration)
-	
-	print("Slow effect applied: speed reduced to ", current_slow_factor * 100, "%")
+		body_cells.pop_back()
 
-# Обработчик окончания эффекта замедления
-func _on_slow_timer_timeout():
-	current_slow_factor = 1.0
-	is_slowed = false
-	print("Slow effect ended: speed returned to normal")
+	_sync_visuals()
+	_collect_pickups(next_cell)
 
-func handle_boost():
-	# Ускорение при зажатии пробела
-	if Input.is_action_pressed("ui_accept"):
-		if not is_boosting:
-			is_boosting = true
-	else:
-		if is_boosting:
-			is_boosting = false
 
-func game_over():
+func grow() -> void:
+	grow_pending += 1
+
+
+func game_over() -> void:
 	if not is_alive:
 		return
-	
 	is_alive = false
 	velocity = Vector2.ZERO
-	
-	if game_over_ui_scene:
+	if game_over_ui_scene and get_tree().current_scene:
 		var game_over_ui = game_over_ui_scene.instantiate()
 		get_tree().current_scene.add_child(game_over_ui)
 		game_over_ui.show_game_over()
 
-func handle_input(delta):
-	if not is_alive or get_tree().paused:
-		return
-	
-	if Input.is_action_pressed("ui_left") or Input.is_key_pressed(KEY_A):
-		target_rotation -= rotation_speed * delta
-	elif Input.is_action_pressed("ui_right") or Input.is_key_pressed(KEY_D):
-		target_rotation += rotation_speed * delta
 
-	handle_boost()
-	
-func apply_rotation(delta):
-	rotation = lerp_angle(rotation, target_rotation, rotation_smoothness * delta)
+func _place_start() -> void:
+	var head_cell: Vector2i = map.start_head_cell()
+	prev_cell = map.start_prev_cell()
+	body_cells = [head_cell, prev_cell]
+	var cursor := prev_cell
+	var ahead := head_cell
+	for _i in range(START_LENGTH - 2):
+		var back := _only_other_neighbor(cursor, ahead)
+		body_cells.append(back)
+		ahead = cursor
+		cursor = back
+	_ensure_segments()
+	_sync_visuals()
 
-func add_segment():
+
+func _only_other_neighbor(cell: Vector2i, known: Vector2i) -> Vector2i:
+	for nxt in map.get_neighbors(cell):
+		if nxt != known:
+			return nxt
+	return cell
+
+
+func _choose_next_cell(cell: Vector2i, came_from: Vector2i, turn: int) -> Vector2i:
+	var exits: Array[Vector2i] = []
+	for nxt in map.get_neighbors(cell):
+		if nxt != came_from:
+			exits.append(nxt)
+	if exits.is_empty():
+		return cell
+	if exits.size() == 1:
+		return exits[0]
+
+	var heading := Vector2(cell - came_from)
+	var best := exits[0]
+	var best_score := -INF
+	for exit_cell in exits:
+		var direction := Vector2(exit_cell - cell)
+		var cross := heading.x * direction.y - heading.y * direction.x
+		var dot := heading.dot(direction)
+		var score := dot
+		if turn < 0:
+			score = -cross * 10.0 + dot
+		elif turn > 0:
+			score = cross * 10.0 + dot
+		if score > best_score:
+			best_score = score
+			best = exit_cell
+	return best
+
+
+func _hits_tail(next_cell: Vector2i, will_grow: bool) -> bool:
+	var limit := body_cells.size()
+	if not will_grow and limit > 0:
+		limit -= 1
+	for i in range(limit):
+		if body_cells[i] == next_cell:
+			return true
+	return false
+
+
+func _ensure_segments() -> void:
+	while segments.size() < body_cells.size() - 1:
+		_add_segment_node()
+
+
+func _add_segment_node() -> void:
 	if segment_scene == null:
 		return
-	
-	var new_segment = segment_scene.instantiate() as Node2D
-	get_parent().add_child.call_deferred(new_segment)
-	segments.append(new_segment)
-	
-	if segments.size() == 1:
-		new_segment.global_position = global_position - transform.x * segment_distance
-		new_segment.rotation = rotation
-	else:
-		var last_segment = segments[segments.size() - 2]
-		new_segment.global_position = last_segment.global_position
-		new_segment.rotation = last_segment.rotation
-	
-	segment_positions.append(new_segment.global_position)
-	segment_rotations.append(new_segment.rotation)
+	var segment := segment_scene.instantiate() as Node2D
+	add_child(segment)
+	segments.append(segment)
 
-func update_position_history():
-	segment_positions.push_front(global_position)
-	segment_rotations.push_front(rotation)
-	
-	if segment_positions.size() > segments.size() * 10 + 10:
-		segment_positions.pop_back()
-		segment_rotations.pop_back()
 
-func update_segments():
-	update_position_history()
-	
+func _sync_visuals() -> void:
+	_ensure_segments()
+	global_position = map.cell_to_world(body_cells[0])
+	var heading := body_cells[0] - prev_cell
+	rotation = Vector2(heading).angle()
 	for i in range(segments.size()):
-		var segment = segments[i]
-		var target_index = (i + 1.3) * 5
-		
-		if target_index < segment_positions.size():
-			segment.global_position = segment_positions[target_index]
-			segment.rotation = segment_rotations[target_index]
+		var cell_index := i + 1
+		if cell_index >= body_cells.size():
+			segments[i].visible = false
+			continue
+		segments[i].visible = true
+		segments[i].global_position = map.cell_to_world(body_cells[cell_index])
 
-func grow():
-	add_segment()
-	
-func set_circle(new_count_circle : int) -> void:
-	count_circle = new_count_circle
-	label.text = "Круги: " + str(count_circle)
 
-func _on_area_2d_area_entered(area: Area2D) -> void:
-	if area.is_in_group("line"):
-		set_circle(count_circle+1)
-
-#jjdjdjd
+func _collect_pickups(cell: Vector2i) -> void:
+	if cell == food_cell:
+		food_cell = Vector2i(9999, 9999)
+		var level := get_parent()
+		if level.has_method("on_food_eaten"):
+			level.on_food_eaten()
+	if note_present and cell == note_cell:
+		note_present = false
+		var level_note := get_parent()
+		if level_note.has_method("on_note_collected"):
+			level_note.on_note_collected()
+	if cell == map.CENTER:
+		var level_center := get_parent()
+		if level_center.has_method("on_center_passed"):
+			level_center.on_center_passed()
