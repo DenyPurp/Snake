@@ -36,6 +36,8 @@ func _initialize() -> void:
 		failures.append("start length is %s" % str(head.get_length()))
 	if camera.zoom.x < 2.0:
 		failures.append("camera is not zoomed in")
+	if camera.zoom.x >= 2.4:
+		failures.append("camera was not pulled back")
 	var view := root.get_viewport().get_visible_rect().size / camera.zoom
 	var bounds: Rect2 = level.get_node("InfinityMap").map_bounds
 	if view.x >= bounds.size.x or view.y >= bounds.size.y:
@@ -166,6 +168,20 @@ func _initialize() -> void:
 		kinds[str(food.get_meta("kind"))] = true
 	if not kinds.has("red") or not kinds.has("yellow") or not kinds.has("green"):
 		failures.append("level is missing one of the three apples")
+	for food in level.foods:
+		var kind := str(food.get_meta("kind"))
+		var sprite := food.get_node_or_null("Sprite2D") as Sprite2D
+		if kind == "yellow" and (sprite == null or sprite.texture == null or not str(sprite.texture.resource_path).ends_with("food_yellow.tres")):
+			failures.append("yellow apple is not using the yellow texture")
+		if kind == "green" and (sprite == null or sprite.texture == null or not str(sprite.texture.resource_path).ends_with("food_green.tres")):
+			failures.append("green apple is not using the green texture")
+
+	var spikes: Node = level.get_node_or_null("Spikes")
+	var spike_shape := spikes.get_node_or_null("Area2D/CollisionShape2D") as CollisionShape2D if spikes else null
+	if spikes == null or spike_shape == null or spike_shape.shape == null:
+		failures.append("spike trap is missing its collision scene")
+	elif not level.get_node("InfinityMap").is_on_track(spikes.global_position):
+		failures.append("spike trap is off the track")
 
 	var eaten: Node2D = level.foods[0]
 	var eaten_id := eaten.get_instance_id()

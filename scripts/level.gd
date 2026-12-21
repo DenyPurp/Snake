@@ -6,6 +6,7 @@ const APPLE_SCENES := {
 	"green": preload("res://scenes/food/green_apple.tscn"),
 }
 const APPLE_KINDS := ["red", "yellow", "green"]
+const SPIKES_SCENE := preload("res://scenes/spikes.tscn")
 
 var pause_menu_scene = preload("res://scenes/ui/pause_menu.tscn")
 var foods: Array[Node2D] = []
@@ -22,6 +23,7 @@ var result_shown: bool = false
 func _ready() -> void:
 	randomize()
 	_setup_note()
+	_spawn_spikes()
 	for kind in APPLE_KINDS:
 		_spawn_food(kind, Vector2.INF)
 	head.bind_pickups(foods, map.note_position, note_marker.visible)
@@ -75,6 +77,14 @@ func _setup_note() -> void:
 	note_marker.visible = not GameState.note_collected
 
 
+func _spawn_spikes() -> void:
+	var spikes: Node2D = SPIKES_SCENE.instantiate()
+	add_child(spikes)
+	var angle: float = 220.0 / float(map.get("RADIUS"))
+	spikes.position = Vector2.RIGHT.rotated(angle) * map.RADIUS
+	spikes.rotation = angle + PI * 0.5
+
+
 func _spawn_food(kind: String, avoid_position: Vector2) -> void:
 	var food: Node2D = APPLE_SCENES[kind].instantiate()
 	add_child(food)
@@ -91,6 +101,9 @@ func _pick_food_position(avoid_position: Vector2) -> Vector2:
 		if avoid_position != Vector2.INF and point.distance_to(avoid_position) < 80.0:
 			continue
 		if note_marker.visible and point.distance_to(map.note_position) < 36.0:
+			continue
+		var spikes := get_node_or_null("Spikes")
+		if spikes and point.distance_to(spikes.global_position) < 36.0:
 			continue
 		var crowded := false
 		for food in foods:

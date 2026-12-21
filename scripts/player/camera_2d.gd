@@ -1,6 +1,6 @@
 extends Camera2D
 
-const FOLLOW_ZOOM := 2.4
+const FOLLOW_ZOOM := 2.0
 
 var _snapped := false
 
