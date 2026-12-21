@@ -11,6 +11,7 @@ const SLOW_DURATION := 3.0
 const BOOST_DURATION := 3.0
 const BOOST_COOLDOWN := 5.0
 const SIZE_SPEED_FACTOR := 0.99
+const WIDTH_PER_SEGMENT := 0.06
 const PICKUP_RADIUS := 14.0
 const TAIL_RADIUS := 10.0
 const APPLES := {
@@ -61,6 +62,17 @@ func set_foods(next_foods: Array) -> void:
 
 func get_length() -> int:
 	return segments.size() + 1
+
+
+func body_width() -> float:
+	return 1.0 + WIDTH_PER_SEGMENT * float(maxi(get_length() - START_LENGTH, 0))
+
+
+func body_points() -> Array[Vector2]:
+	var points: Array[Vector2] = [global_position]
+	for segment in segments:
+		points.append(segment.global_position)
+	return points
 
 
 func is_boosting() -> bool:
@@ -171,6 +183,7 @@ func grow() -> void:
 	size_increases += 1
 	_extend_trail_behind(SEGMENT_DISTANCE)
 	_sync_segments()
+	_apply_width()
 
 
 func shrink() -> void:
@@ -179,6 +192,7 @@ func shrink() -> void:
 		return
 	var segment: Node2D = segments.pop_back()
 	segment.queue_free()
+	_apply_width()
 
 
 func game_over() -> void:
@@ -201,6 +215,7 @@ func _place_start() -> void:
 		var back := global_position - Vector2.RIGHT.rotated(rotation) * SEGMENT_DISTANCE * float(segments.size())
 		trail.append(back)
 	_sync_segments()
+	_apply_width()
 
 
 func _read_steer() -> void:
@@ -218,6 +233,18 @@ func _add_segment_node() -> void:
 	var segment := segment_scene.instantiate() as Node2D
 	add_child(segment)
 	segments.append(segment)
+	_apply_width()
+
+
+func _apply_width() -> void:
+	var width := body_width()
+	var head_sprite := get_node_or_null("Sprite2D") as Sprite2D
+	if head_sprite:
+		head_sprite.scale = Vector2(2, 2) * width
+	for segment in segments:
+		var sprite := segment.get_node_or_null("Sprite2D") as Sprite2D
+		if sprite:
+			sprite.scale = Vector2(2, 2) * width
 
 
 func _record_trail() -> void:

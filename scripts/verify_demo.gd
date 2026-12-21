@@ -44,6 +44,10 @@ func _initialize() -> void:
 		failures.append("camera still shows the whole map")
 	if camera.global_position.distance_to(head.global_position) > 8.0:
 		failures.append("camera is not attached to the snake")
+	if level.get_node_or_null("Vignette/Shade") == null:
+		failures.append("dungeon corner shading is missing")
+	if absf(head.body_width() - 1.0) > 0.001:
+		failures.append("start snake width changed")
 	var lap_label: Label = level.get_node_or_null("UI/LapLabel")
 	if lap_label == null or not lap_label.visible or not lap_label.text.contains("0"):
 		failures.append("lap counter is missing at the start")
