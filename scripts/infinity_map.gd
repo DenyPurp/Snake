@@ -1,12 +1,15 @@
 extends Node2D
 
-const CELL := 14
-const CENTER := Vector2i(0, 0)
-const LEFT_NODE := Vector2i(-18, 0)
-const RIGHT_NODE := Vector2i(18, 0)
+const SCALE := 3
+const CELL := 16.0
+const HALF_WIDTH := 28.0
+const CENTER := Vector2.ZERO
 
-var neighbors: Dictionary = {}
-var path_cells: Array[Vector2i] = []
+var polylines: Array[PackedVector2Array] = []
+var start_position: Vector2 = Vector2.ZERO
+var start_rotation: float = 0.0
+var note_position: Vector2 = Vector2.ZERO
+var map_bounds: Rect2 = Rect2()
 
 
 func _ready() -> void:
@@ -15,83 +18,114 @@ func _ready() -> void:
 
 
 func build() -> void:
-	neighbors.clear()
-	path_cells.clear()
-
-	var left_upper: Array[Vector2i] = [
+	polylines.clear()
+	var left_upper := _world_path([
 		Vector2i(0, 0), Vector2i(0, -2), Vector2i(-3, -5), Vector2i(-7, -8),
 		Vector2i(-12, -8), Vector2i(-16, -5), Vector2i(-18, -2), Vector2i(-18, 0),
-	]
-	var left_lower: Array[Vector2i] = [
+	])
+	var left_lower := _world_path([
 		Vector2i(0, 0), Vector2i(-2, 0), Vector2i(-5, 3), Vector2i(-9, 7),
 		Vector2i(-13, 8), Vector2i(-16, 5), Vector2i(-18, 2), Vector2i(-18, 0),
-	]
-	var right_upper: Array[Vector2i] = [
+	])
+	var right_upper := _world_path([
 		Vector2i(0, 0), Vector2i(2, 0), Vector2i(5, -3), Vector2i(9, -7),
 		Vector2i(13, -8), Vector2i(16, -5), Vector2i(18, -2), Vector2i(18, 0),
-	]
-	var right_lower: Array[Vector2i] = [
+	])
+	var right_lower := _world_path([
 		Vector2i(0, 0), Vector2i(0, 2), Vector2i(3, 5), Vector2i(7, 8),
 		Vector2i(12, 8), Vector2i(16, 5), Vector2i(18, 2), Vector2i(18, 0),
-	]
+	])
+	polylines.append(left_upper)
+	polylines.append(left_lower)
+	polylines.append(right_upper)
+	polylines.append(right_lower)
 
-	var lu := _add_waypoints(left_upper)
-	_add_waypoints(left_lower)
-	var ru := _add_waypoints(right_upper)
-	_add_waypoints(right_lower)
+	var left_join: Vector2 = left_upper[left_upper.size() / 2]
+	var right_join: Vector2 = right_upper[right_upper.size() / 2]
+	polylines.append(_points_through([
+		_cell_to_world(Vector2i(-18, 0)),
+		_cell_to_world(Vector2i(-14, -3)),
+		left_join,
+	]))
+	polylines.append(_points_through([
+		_cell_to_world(Vector2i(18, 0)),
+		_cell_to_world(Vector2i(14, -3)),
+		right_join,
+	]))
 
-	var left_join: Vector2i = lu[lu.size() / 2]
-	var right_join: Vector2i = ru[ru.size() / 2]
-	_add_waypoints([LEFT_NODE, Vector2i(-14, -3), left_join])
-	_add_waypoints([RIGHT_NODE, Vector2i(14, -3), right_join])
+	var start_index := clampi(left_lower.size() / 2, 1, left_lower.size() - 2)
+	start_position = left_lower[start_index]
+	var ahead := left_lower[start_index + 1]
+	start_rotation = (ahead - start_position).angle()
 
-	for cell in neighbors.keys():
-		path_cells.append(cell)
-
-
-func is_path_cell(cell: Vector2i) -> bool:
-	return neighbors.has(cell)
-
-
-func is_node(cell: Vector2i) -> bool:
-	return neighbors.has(cell) and neighbors[cell].size() != 2
-
-
-func get_neighbors(cell: Vector2i) -> Array[Vector2i]:
-	var result: Array[Vector2i] = []
-	if not neighbors.has(cell):
-		return result
-	for item in neighbors[cell]:
-		result.append(item)
-	return result
+	var note_index := clampi(right_upper.size() / 2, 0, right_upper.size() - 1)
+	note_position = right_upper[note_index]
+	map_bounds = _compute_bounds()
 
 
-func cell_to_world(cell: Vector2i) -> Vector2:
-	return Vector2(cell.x * CELL, cell.y * CELL)
+func is_on_track(point: Vector2) -> bool:
+	return distance_to_track(point) <= HALF_WIDTH
 
 
-func note_cell() -> Vector2i:
-	return Vector2i(16, -5)
+func distance_to_track(point: Vector2) -> float:
+	var best := INF
+	for line in polylines:
+		for i in range(line.size() - 1):
+			best = minf(best, _distance_to_segment(point, line[i], line[i + 1]))
+	return best
 
 
-func start_head_cell() -> Vector2i:
-	return Vector2i(-13, 8)
+func clamp_to_track(point: Vector2) -> Vector2:
+	if is_on_track(point):
+		return point
+	var nearest := point
+	var best := INF
+	for line in polylines:
+		for i in range(line.size() - 1):
+			var candidate := _closest_on_segment(point, line[i], line[i + 1])
+			var dist := point.distance_to(candidate)
+			if dist < best:
+				best = dist
+				nearest = candidate
+	var offset := point - nearest
+	if offset.length() <= 0.001:
+		return nearest
+	return nearest + offset.normalized() * (HALF_WIDTH - 1.0)
 
 
-func start_prev_cell() -> Vector2i:
-	return Vector2i(-13, 7)
+func random_track_point() -> Vector2:
+	var line: PackedVector2Array = polylines[randi() % polylines.size()]
+	var index := randi() % line.size()
+	var point := line[index]
+	var sideways := Vector2.RIGHT.rotated(randf() * TAU) * randf_range(-HALF_WIDTH * 0.45, HALF_WIDTH * 0.45)
+	var placed := point + sideways
+	if is_on_track(placed):
+		return placed
+	return point
 
 
-func _add_waypoints(waypoints: Array) -> Array[Vector2i]:
-	var path: Array[Vector2i] = []
+func _cell_to_world(cell: Vector2i) -> Vector2:
+	return Vector2(cell.x * SCALE * CELL, cell.y * SCALE * CELL)
+
+
+func _world_path(waypoints: Array) -> PackedVector2Array:
+	var cells: Array[Vector2i] = []
 	for i in range(waypoints.size() - 1):
 		var line := _ortho_line(waypoints[i], waypoints[i + 1])
-		if not path.is_empty():
+		if not cells.is_empty():
 			line.remove_at(0)
-		path.append_array(line)
-	for i in range(path.size() - 1):
-		_link(path[i], path[i + 1])
-	return path
+		cells.append_array(line)
+	var points := PackedVector2Array()
+	for cell in cells:
+		points.append(_cell_to_world(cell))
+	return points
+
+
+func _points_through(points: Array) -> PackedVector2Array:
+	var packed := PackedVector2Array()
+	for point in points:
+		packed.append(point)
+	return packed
 
 
 func _ortho_line(from_cell: Vector2i, to_cell: Vector2i) -> Array[Vector2i]:
@@ -112,29 +146,31 @@ func _ortho_line(from_cell: Vector2i, to_cell: Vector2i) -> Array[Vector2i]:
 	return cells
 
 
-func _link(a: Vector2i, b: Vector2i) -> void:
-	if a == b:
-		return
-	if not neighbors.has(a):
-		neighbors[a] = []
-	if not neighbors.has(b):
-		neighbors[b] = []
-	if not neighbors[a].has(b):
-		neighbors[a].append(b)
-	if not neighbors[b].has(a):
-		neighbors[b].append(a)
+func _compute_bounds() -> Rect2:
+	var bounds := Rect2(start_position, Vector2.ZERO)
+	for line in polylines:
+		for point in line:
+			bounds = bounds.expand(point)
+	return bounds.grow(HALF_WIDTH)
+
+
+func _distance_to_segment(point: Vector2, a: Vector2, b: Vector2) -> float:
+	return point.distance_to(_closest_on_segment(point, a, b))
+
+
+func _closest_on_segment(point: Vector2, a: Vector2, b: Vector2) -> Vector2:
+	var span := b - a
+	var length_sq := span.length_squared()
+	if length_sq <= 0.0001:
+		return a
+	var t := clampf((point - a).dot(span) / length_sq, 0.0, 1.0)
+	return a + span * t
 
 
 func _draw() -> void:
-	for cell in path_cells:
-		var origin := cell_to_world(cell) - Vector2(CELL, CELL) * 0.5
-		var color := Color(0.18, 0.22, 0.28, 1.0)
-		if is_node(cell):
-			color = Color(0.32, 0.42, 0.55, 1.0)
-		if cell == CENTER:
-			color = Color(0.55, 0.72, 0.9, 1.0)
-		draw_rect(Rect2(origin, Vector2(CELL - 1, CELL - 1)), color)
-		for nxt in neighbors[cell]:
-			if nxt.x < cell.x or (nxt.x == cell.x and nxt.y < cell.y):
-				continue
-			draw_line(cell_to_world(cell), cell_to_world(nxt), Color(0.28, 0.36, 0.46, 1.0), 3.0)
+	for line in polylines:
+		if line.size() < 2:
+			continue
+		draw_polyline(line, Color(0.16, 0.2, 0.26, 1.0), HALF_WIDTH * 2.0, true)
+		draw_polyline(line, Color(0.28, 0.38, 0.5, 1.0), 3.0, true)
+	draw_circle(CENTER, 10.0, Color(0.55, 0.72, 0.9, 1.0))

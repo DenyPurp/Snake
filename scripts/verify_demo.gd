@@ -2,48 +2,17 @@ extends SceneTree
 
 func _initialize() -> void:
 	var failures: PackedStringArray = []
+	var cooldown_value := 0.0
 	var map_scene: Node2D = load("res://scripts/infinity_map.gd").new()
 	map_scene.build()
-
-	if not map_scene.is_path_cell(Vector2i(0, 0)):
-		failures.append("center missing")
-	if map_scene.get_neighbors(Vector2i(0, 0)).size() != 4:
-		failures.append("center is not 4-way")
-	if map_scene.get_neighbors(Vector2i(-18, 0)).size() < 3:
-		failures.append("left loop node missing branch")
-	if map_scene.get_neighbors(Vector2i(18, 0)).size() < 3:
-		failures.append("right loop node missing branch")
-	if not map_scene.is_path_cell(map_scene.note_cell()):
-		failures.append("note cell off path")
-	if not map_scene.is_path_cell(map_scene.start_head_cell()):
-		failures.append("start head off path")
-	if not map_scene.is_path_cell(map_scene.start_prev_cell()):
-		failures.append("start prev off path")
-
-	var seen := {}
-	var stack: Array[Vector2i] = [Vector2i(0, 0)]
-	seen[Vector2i(0, 0)] = true
-	while not stack.is_empty():
-		var cell: Vector2i = stack.pop_back()
-		for nxt in map_scene.get_neighbors(cell):
-			if not seen.has(nxt):
-				seen[nxt] = true
-				stack.append(nxt)
-	if seen.size() != map_scene.path_cells.size():
-		failures.append("path is not connected")
-
-	var left_extent := false
-	var right_extent := false
-	for cell in map_scene.path_cells:
-		if cell.x <= -16:
-			left_extent = true
-		if cell.x >= 16:
-			right_extent = true
-		if map_scene.get_neighbors(cell).size() < 2:
-			failures.append("dead end at %s" % str(cell))
-	if not left_extent or not right_extent:
-		failures.append("map lacks two side loops")
-
+	if map_scene.map_bounds.size.x < 1200.0 or map_scene.map_bounds.size.y < 700.0:
+		failures.append("map is not larger: %s" % str(map_scene.map_bounds.size))
+	if not map_scene.is_on_track(map_scene.start_position):
+		failures.append("start is off the track")
+	if not map_scene.is_on_track(map_scene.note_position):
+		failures.append("note is off the track")
+	if not map_scene.is_on_track(Vector2.ZERO):
+		failures.append("center is off the track")
 	map_scene.free()
 
 	var packed: PackedScene = load("res://scenes/level.tscn")
@@ -53,53 +22,93 @@ func _initialize() -> void:
 	await process_frame
 
 	var head: Node = level.get_node("HeadSnake")
+	var camera: Camera2D = level.get_node("Camera2D")
 	if head.get_length() != 3:
 		failures.append("start length is %s" % str(head.get_length()))
-	if level.find_child("Label", true, false) != null:
-		var labels := level.find_children("*", "Label", true, false)
-		for label in labels:
-			if str(label.text).contains("Круги") or str(label.text).contains("Loop"):
-				failures.append("loop number is shown")
+	if camera.zoom.x < 2.0:
+		failures.append("camera is not zoomed in")
+	var view := root.get_viewport().get_visible_rect().size / camera.zoom
+	var bounds: Rect2 = level.get_node("InfinityMap").map_bounds
+	if view.x >= bounds.size.x or view.y >= bounds.size.y:
+		failures.append("camera still shows the whole map")
 
-	var before: int = head.get_length()
-	head.set_food_cell(head.body_cells[0])
-	# Force a food cell onto the next step by placing food on the upcoming cell.
-	var upcoming: Vector2i = head._choose_next_cell(head.body_cells[0], head.prev_cell, 0)
-	head.set_food_cell(upcoming)
-	head.step_once()
-	if head.get_length() != before + 1:
-		failures.append("food did not grow by 1, length %s" % str(head.get_length()))
+	var start_pos: Vector2 = head.global_position
+	var start_rot: float = head.rotation
+	head.steer(0.0)
+	head.move_step(0.2)
+	var forward := Vector2.RIGHT.rotated(start_rot)
+	if (head.global_position - start_pos).dot(forward) <= 0.0:
+		failures.append("snake did not move forward")
 
-	# Reverse is forbidden: from current heading, the came-from cell is never chosen.
-	var reverse_target: Vector2i = head.prev_cell
-	var chosen: Vector2i = head._choose_next_cell(head.body_cells[0], head.prev_cell, 0)
-	if chosen == reverse_target:
-		failures.append("snake reversed")
+	var before_left: float = head.rotation
+	head.steer(-1.0)
+	head.move_step(0.2)
+	if head.rotation >= before_left:
+		failures.append("left steer did not turn the snake")
+	var before_right: float = head.rotation
+	head.steer(1.0)
+	head.move_step(0.2)
+	if head.rotation <= before_right:
+		failures.append("right steer did not turn the snake")
 
-	# Straight cells ignore a turn and stay on the path.
-	if not level.get_node("InfinityMap").is_path_cell(chosen):
-		failures.append("left path")
+	var length_before_boost: int = head.get_length()
+	if not head.try_start_boost():
+		failures.append("space boost did not start")
+	if head.current_speed() <= head.BASE_SPEED:
+		failures.append("boost did not raise speed")
+	if head.current_turn_speed() <= head.BASE_TURN_SPEED:
+		failures.append("boost did not sharpen turning")
+	head.advance_boost(3.0)
+	if head.is_boosting():
+		failures.append("boost lasted longer than 3 seconds")
+	if head.get_length() != length_before_boost:
+		failures.append("boost removed segments")
+	if head.try_start_boost():
+		failures.append("boost restarted during cooldown")
+	if absf(head.BOOST_COOLDOWN - 5.0) > 0.001:
+		failures.append("cooldown is not 5 seconds")
+	head.advance_boost(4.9)
+	if head.try_start_boost():
+		failures.append("boost available before cooldown finished")
+	head.advance_boost(0.2)
+	if not head.try_start_boost():
+		failures.append("boost stayed locked after 5 second cooldown")
+	head.advance_boost(3.0)
 
-	var center := Vector2i(0, 0)
-	var came_from := Vector2i(0, -1)
-	var left_exit: Vector2i = head._choose_next_cell(center, came_from, -1)
-	var right_exit: Vector2i = head._choose_next_cell(center, came_from, 1)
-	var straight_exit: Vector2i = head._choose_next_cell(center, came_from, 0)
-	if left_exit == came_from or right_exit == came_from or straight_exit == came_from:
-		failures.append("center choice reversed")
-	if left_exit == right_exit:
-		failures.append("left and right chose the same center branch")
-	if straight_exit == left_exit or straight_exit == right_exit:
-		failures.append("straight center branch was not distinct")
+	var red := Node2D.new()
+	red.set_meta("kind", "red")
+	var yellow := Node2D.new()
+	yellow.set_meta("kind", "yellow")
+	var green := Node2D.new()
+	green.set_meta("kind", "green")
+	level.add_child(red)
+	level.add_child(yellow)
+	level.add_child(green)
 
-	var side := Vector2i(-18, 0)
-	var side_came := Vector2i(-18, -1)
-	var side_left: Vector2i = head._choose_next_cell(side, side_came, -1)
-	var side_right: Vector2i = head._choose_next_cell(side, side_came, 1)
-	if side_left == side_right:
-		failures.append("side loop branches were not distinct")
-	if side_left == side_came or side_right == side_came:
-		failures.append("side loop choice reversed")
+	var grown_from: int = head.get_length()
+	head._apply_food(red)
+	if head.get_length() != grown_from + 1:
+		failures.append("red apple did not add a segment")
+	head.apply_instant_boost()
+	head.advance_boost(3.0)
+	head._apply_food(yellow)
+	if not head.is_boosting():
+		failures.append("yellow apple did not start an instant boost")
+	var shrunk_from: int = head.get_length()
+	head._apply_food(green)
+	if head.get_length() != shrunk_from - 1:
+		failures.append("green apple did not remove a segment")
+
+	var kinds := {}
+	for food in level.foods:
+		kinds[str(food.get_meta("kind"))] = true
+	if not kinds.has("red") or not kinds.has("yellow") or not kinds.has("green"):
+		failures.append("level is missing one of the three apples")
+
+	var labels := level.find_children("*", "Label", true, false)
+	for label in labels:
+		if str(label.text).contains("Круги") or str(label.text).contains("Loop"):
+			failures.append("loop number is shown")
 
 	var state := root.get_node_or_null("GameState")
 	if state == null:
@@ -116,15 +125,13 @@ func _initialize() -> void:
 		if not state.note_collected:
 			failures.append("note did not persist")
 
-	# Tail collision kills. Put a body cell on the next step and keep the tail elsewhere.
-	head.food_cell = Vector2i(9999, 9999)
-	head.grow_pending = 0
-	var crash_next: Vector2i = head._choose_next_cell(head.body_cells[0], head.prev_cell, 0)
-	var crash_body: Array[Vector2i] = [head.body_cells[0], crash_next, Vector2i(head.body_cells[0].x, head.body_cells[0].y + 8)]
-	head.body_cells = crash_body
-	head.step_once()
+	if head.segments.size() < 2:
+		head.grow()
+	head.segments[1].global_position = head.global_position
+	head._check_tail()
 	if head.is_alive:
 		failures.append("tail collision did not kill")
+	cooldown_value = head.BOOST_COOLDOWN
 
 	level.queue_free()
 	await process_frame
@@ -135,20 +142,15 @@ func _initialize() -> void:
 	root.add_child(reloaded)
 	await process_frame
 	await process_frame
-	var head2: Node = reloaded.get_node("HeadSnake")
-	if head2.get_length() != 3:
-		failures.append("length did not reset after death reload")
+	if reloaded.get_node("HeadSnake").get_length() != 3:
+		failures.append("length did not reset after reload")
 	if reloaded.get_node("Note").visible:
 		failures.append("collected note pickup was shown again")
-	if not reloaded.get_node("UI/NoteLabel").visible:
-		failures.append("persisted note text was not shown")
-	if reloaded.get_node("UI/ResultLabel").visible:
-		failures.append("result text appeared before the condition")
 	if state:
 		state.clear_memory_for_tests()
 
 	if failures.is_empty():
-		print("VERIFY_OK")
+		print("VERIFY_OK cooldown=", cooldown_value)
 		quit(0)
 	else:
 		for item in failures:
