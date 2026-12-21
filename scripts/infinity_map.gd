@@ -4,7 +4,7 @@ const RADIUS := 1600.0
 const HALF_WIDTH := 110.0
 const SAMPLE_COUNT := 192
 const TILE := 16.0
-const WALL_SPEED := 120.0
+const WALL_SPEED := 64.0
 const WALL_GAP := 72.0
 const ATLAS := preload("res://assets/photo_2025-10-08_15-44-50.jpg")
 const FLOOR_TILES := [Vector2i(3, 5), Vector2i(4, 5), Vector2i(6, 1)]
@@ -101,4 +101,4 @@ func _draw_chase_wall() -> void:
 	var direction := Vector2.RIGHT.rotated(angle)
 	var inner := direction * (RADIUS - HALF_WIDTH)
 	var outer := direction * (RADIUS + HALF_WIDTH)
-	draw_line(inner, outer, Color(0.55, 0.08, 0.08, 1.0), 10.0)
+	draw_line(inner, outer, Color(0.0, 0.0, 0.0, 0.28), 18.0)

@@ -2,10 +2,13 @@ extends CharacterBody2D
 
 const START_LENGTH := 3
 const SEGMENT_DISTANCE := 16.0
-const BASE_SPEED := 150.0
-const BOOST_SPEED := 300.0
-const BASE_TURN_SPEED := 2.8
-const BOOST_TURN_SPEED := 5.2
+const BASE_SPEED := 80.0
+const BOOST_SPEED := 160.0
+const BASE_TURN_SPEED := 1.6
+const BOOST_TURN_SPEED := 3.0
+const MOVE_INTERVAL := 0.12
+const SLOW_FACTOR := 0.55
+const SLOW_DURATION := 3.0
 const BOOST_DURATION := 3.0
 const BOOST_COOLDOWN := 5.0
 const PICKUP_RADIUS := 14.0
@@ -25,6 +28,8 @@ var trail: Array[Vector2] = []
 var is_alive: bool = true
 var steer_input: float = 0.0
 var boost_time_left: float = 0.0
+var slow_time_left: float = 0.0
+var move_accum: float = 0.0
 var cooldown_left: float = 0.0
 var space_held: bool = false
 var space_boosting: bool = false
@@ -63,7 +68,10 @@ func is_boosting() -> bool:
 
 
 func current_speed() -> float:
-	return BOOST_SPEED if is_boosting() else BASE_SPEED
+	var speed := BOOST_SPEED if is_boosting() else BASE_SPEED
+	if slow_time_left > 0.0:
+		speed *= SLOW_FACTOR
+	return speed
 
 
 func current_turn_speed() -> float:
@@ -87,10 +95,10 @@ func try_start_boost() -> bool:
 	return true
 
 
-func apply_instant_boost() -> void:
+func apply_slow() -> void:
 	if not is_alive:
 		return
-	boost_time_left = BOOST_DURATION
+	slow_time_left = SLOW_DURATION
 
 
 func advance_boost(delta: float) -> void:
@@ -98,6 +106,8 @@ func advance_boost(delta: float) -> void:
 		try_start_boost()
 	if not space_held and space_boosting:
 		_end_space_boost()
+	if slow_time_left > 0.0:
+		slow_time_left = maxf(slow_time_left - delta, 0.0)
 	if boost_time_left > 0.0:
 		boost_time_left = maxf(boost_time_left - delta, 0.0)
 		if boost_time_left == 0.0 and not space_boosting:
@@ -137,15 +147,24 @@ func _physics_process(delta: float) -> void:
 func move_step(delta: float) -> void:
 	if not is_alive:
 		return
-	rotation += steer_input * current_turn_speed() * delta
-	var next_position := global_position + Vector2.RIGHT.rotated(rotation) * current_speed() * delta
+	move_accum += delta
+	while move_accum >= MOVE_INTERVAL and is_alive:
+		move_accum -= MOVE_INTERVAL
+		_take_move_step()
+	map.advance_wall(delta)
+	if is_alive and (map.hits_map_wall(global_position) or map.wall_catches(snake_progress)):
+		game_over()
+
+
+func _take_move_step() -> void:
+	rotation += steer_input * current_turn_speed() * MOVE_INTERVAL
+	var next_position := global_position + Vector2.RIGHT.rotated(rotation) * current_speed() * MOVE_INTERVAL
 	var gained: float = map.progress_delta(global_position, next_position)
 	if gained < 0.0:
 		next_position = global_position
 		gained = 0.0
 	global_position = next_position
 	snake_progress += gained
-	map.advance_wall(delta)
 	_record_trail()
 	_sync_segments()
 	if map.hits_map_wall(global_position) or map.wall_catches(snake_progress):
