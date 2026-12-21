@@ -8,23 +8,28 @@ const APPLE_SCENES := {
 const APPLE_KINDS := ["red", "yellow", "green"]
 const APPLES_PER_KIND := 3
 const SPIKES_SCENE := preload("res://scenes/spikes.tscn")
+const SPIKE_SPACING := 700.0
 
 var pause_menu_scene = preload("res://scenes/ui/pause_menu.tscn")
 var foods: Array[Node2D] = []
+var spike_traps: Array[Node2D] = []
 var result_shown: bool = false
+var lap_count: int = 0
 
 @onready var map: Node2D = $InfinityMap
 @onready var head: CharacterBody2D = $HeadSnake
 @onready var note_marker: Node2D = $Note
 @onready var note_label: Label = $UI/NoteLabel
 @onready var result_label: Label = $UI/ResultLabel
+@onready var lap_label: Label = $UI/LapLabel
 @onready var camera: Camera2D = $Camera2D
 
 
 func _ready() -> void:
 	randomize()
 	_setup_note()
-	_spawn_spikes()
+	_spawn_spike()
+	_update_lap_label()
 	for kind in APPLE_KINDS:
 		for _copy in range(APPLES_PER_KIND):
 			_spawn_food(kind, Vector2.INF)
@@ -37,9 +42,34 @@ func _ready() -> void:
 	result_label.visible = false
 
 
+func _process(_delta: float) -> void:
+	sync_laps()
+
+
 func _input(event: InputEvent) -> void:
 	if event.is_action_pressed("pause"):
 		add_child(pause_menu_scene.instantiate())
+
+
+func sync_laps() -> void:
+	if head == null or map == null:
+		return
+	var circumference: float = TAU * float(map.get("RADIUS"))
+	if circumference <= 0.0:
+		return
+	var laps: int = int(head.snake_progress / circumference)
+	if laps <= lap_count:
+		return
+	lap_count = laps
+	_update_lap_label()
+	while spike_traps.size() < 1 + lap_count:
+		_spawn_spike()
+
+
+func _update_lap_label() -> void:
+	if lap_label:
+		lap_label.text = "Laps: %s" % str(lap_count)
+		lap_label.visible = true
 
 
 func on_food_eaten(food: Node2D) -> void:
@@ -79,12 +109,21 @@ func _setup_note() -> void:
 	note_marker.visible = not GameState.note_collected
 
 
-func _spawn_spikes() -> void:
+func _spawn_spike() -> void:
 	var spikes: Node2D = SPIKES_SCENE.instantiate()
 	add_child(spikes)
-	var angle: float = 220.0 / float(map.get("RADIUS"))
-	spikes.position = Vector2.RIGHT.rotated(angle) * map.RADIUS
+	if spike_traps.is_empty():
+		spikes.name = "Spikes"
+	var along: float = 220.0 + SPIKE_SPACING * float(spike_traps.size())
+	var angle: float = along / float(map.get("RADIUS"))
+	var point := Vector2.RIGHT.rotated(angle) * float(map.get("RADIUS"))
+	if head and point.distance_to(head.global_position) < 80.0:
+		along += 160.0
+		angle = along / float(map.get("RADIUS"))
+		point = Vector2.RIGHT.rotated(angle) * float(map.get("RADIUS"))
+	spikes.position = point
 	spikes.rotation = angle + PI * 0.5
+	spike_traps.append(spikes)
 
 
 func _spawn_food(kind: String, avoid_position: Vector2) -> void:
@@ -104,8 +143,12 @@ func _pick_food_position(avoid_position: Vector2) -> Vector2:
 			continue
 		if note_marker.visible and point.distance_to(map.note_position) < 36.0:
 			continue
-		var spikes := get_node_or_null("Spikes")
-		if spikes and point.distance_to(spikes.global_position) < 36.0:
+		var near_spikes := false
+		for spikes in spike_traps:
+			if spikes and is_instance_valid(spikes) and point.distance_to(spikes.global_position) < 36.0:
+				near_spikes = true
+				break
+		if near_spikes:
 			continue
 		var crowded := false
 		for food in foods:

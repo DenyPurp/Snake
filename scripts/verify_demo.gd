@@ -44,6 +44,11 @@ func _initialize() -> void:
 		failures.append("camera still shows the whole map")
 	if camera.global_position.distance_to(head.global_position) > 8.0:
 		failures.append("camera is not attached to the snake")
+	var lap_label: Label = level.get_node_or_null("UI/LapLabel")
+	if lap_label == null or not lap_label.visible or not lap_label.text.contains("0"):
+		failures.append("lap counter is missing at the start")
+	if level.spike_traps.size() != 1:
+		failures.append("start spike count is %s" % str(level.spike_traps.size()))
 
 	var start_pos: Vector2 = head.global_position
 	var start_rot: float = head.rotation
@@ -149,9 +154,14 @@ func _initialize() -> void:
 	level.add_child(green)
 
 	var grown_from: int = head.get_length()
+	var speed_before_grow: float = head.current_speed()
 	head._apply_food(red)
 	if head.get_length() != grown_from + 1:
 		failures.append("red apple did not add a segment")
+	if head.current_speed() >= speed_before_grow:
+		failures.append("speed did not drop after growing")
+	elif absf(head.current_speed() - speed_before_grow * 0.99) > 0.05:
+		failures.append("speed drop after growing is not 1 percent")
 	var speed_before_yellow: float = head.current_speed()
 	head._apply_food(yellow)
 	if head.is_boosting():
@@ -172,10 +182,10 @@ func _initialize() -> void:
 		if not level.get_node("InfinityMap").is_on_track(food.global_position):
 			failures.append("apple spawned off the track")
 			break
-		var spikes_node: Node = level.get_node_or_null("Spikes")
-		if spikes_node and food.global_position.distance_to(spikes_node.global_position) < 36.0:
-			failures.append("apple spawned on the spikes")
-			break
+		for spikes_node in level.spike_traps:
+			if spikes_node and food.global_position.distance_to(spikes_node.global_position) < 36.0:
+				failures.append("apple spawned on the spikes")
+				break
 	if not kinds.has("red") or not kinds.has("yellow") or not kinds.has("green"):
 		failures.append("level is missing one of the three apples")
 	for food in level.foods:
@@ -218,6 +228,22 @@ func _initialize() -> void:
 	elif not level.get_node("InfinityMap").is_on_track(replacement.global_position):
 		failures.append("respawned apple is off the map")
 
+	var laps_before: int = level.lap_count
+	var spikes_before: int = level.spike_traps.size()
+	head.snake_progress = TAU * float(map_node.RADIUS) + 1.0
+	level.sync_laps()
+	if level.lap_count <= laps_before:
+		failures.append("lap count did not increase")
+	if lap_label and not lap_label.text.contains(str(level.lap_count)):
+		failures.append("lap counter did not show the new lap")
+	if level.spike_traps.size() <= spikes_before:
+		failures.append("spike count did not grow after a lap")
+	for trap in level.spike_traps:
+		if trap == null or not level.get_node("InfinityMap").is_on_track(trap.global_position):
+			failures.append("a spike trap is off the track")
+			break
+	head.snake_progress = 0.0
+
 	var labels := level.find_children("*", "Label", true, false)
 	for label in labels:
 		if str(label.text).contains("Круги") or str(label.text).contains("Loop"):
@@ -257,6 +283,8 @@ func _initialize() -> void:
 	await process_frame
 	if reloaded.get_node("HeadSnake").get_length() != 3:
 		failures.append("length did not reset after reload")
+	if reloaded.lap_count != 0 or reloaded.spike_traps.size() != 1:
+		failures.append("laps or spikes did not reset after reload")
 	if reloaded.get_node("Note").visible:
 		failures.append("collected note pickup was shown again")
 	if state:
