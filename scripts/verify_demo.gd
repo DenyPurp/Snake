@@ -47,8 +47,15 @@ func _initialize() -> void:
 	var lap_label: Label = level.get_node_or_null("UI/LapLabel")
 	if lap_label == null or not lap_label.visible or not lap_label.text.contains("0"):
 		failures.append("lap counter is missing at the start")
-	if level.spike_traps.size() != 1:
+	if level.spike_traps.size() != 10:
 		failures.append("start spike count is %s" % str(level.spike_traps.size()))
+	var start_colors := {"red": 0, "yellow": 0, "green": 0}
+	for food in level.foods:
+		var start_kind := str(food.get_meta("kind"))
+		if start_colors.has(start_kind):
+			start_colors[start_kind] += 1
+	if start_colors["red"] != 10 or start_colors["yellow"] != 10 or start_colors["green"] != 10:
+		failures.append("start apples are not 10 of each color: %s" % str(start_colors))
 
 	var start_pos: Vector2 = head.global_position
 	var start_rot: float = head.rotation
@@ -283,7 +290,7 @@ func _initialize() -> void:
 	await process_frame
 	if reloaded.get_node("HeadSnake").get_length() != 3:
 		failures.append("length did not reset after reload")
-	if reloaded.lap_count != 0 or reloaded.spike_traps.size() != 1:
+	if reloaded.lap_count != 0 or reloaded.spike_traps.size() != 10:
 		failures.append("laps or spikes did not reset after reload")
 	if reloaded.get_node("Note").visible:
 		failures.append("collected note pickup was shown again")

@@ -169,8 +169,7 @@ func move_step(delta: float) -> void:
 func grow() -> void:
 	_add_segment_node()
 	size_increases += 1
-	var tail := trail[trail.size() - 1] if not trail.is_empty() else global_position
-	trail.append(tail)
+	_extend_trail_behind(SEGMENT_DISTANCE)
 	_sync_segments()
 
 
@@ -222,28 +221,62 @@ func _add_segment_node() -> void:
 
 
 func _record_trail() -> void:
-	trail.insert(0, global_position)
-	var needed := get_length() * 8 + 8
-	if trail.size() > needed:
-		trail.resize(needed)
+	if trail.is_empty() or trail[0].distance_to(global_position) > 0.01:
+		trail.insert(0, global_position)
+	_trim_trail()
+
+
+func _trim_trail() -> void:
+	var keep := SEGMENT_DISTANCE * float(get_length() + 1)
+	var traveled := 0.0
+	for i in range(trail.size() - 1):
+		traveled += trail[i].distance_to(trail[i + 1])
+		if traveled >= keep:
+			trail.resize(i + 2)
+			return
+
+
+func _extend_trail_behind(distance: float) -> void:
+	if trail.is_empty():
+		trail.append(global_position)
+	var back := -Vector2.RIGHT.rotated(rotation)
+	if trail.size() >= 2:
+		var along := trail[trail.size() - 1] - trail[trail.size() - 2]
+		if along.length() > 0.001:
+			back = along.normalized()
+	trail.append(trail[trail.size() - 1] + back * distance)
 
 
 func _sync_segments() -> void:
+	var needed := SEGMENT_DISTANCE * float(maxi(segments.size(), 1))
+	while _trail_length() + 0.01 < needed:
+		_extend_trail_behind(SEGMENT_DISTANCE)
 	for i in range(segments.size()):
 		segments[i].global_position = _point_along_trail(SEGMENT_DISTANCE * float(i + 1))
 
 
-func _point_along_trail(distance: float) -> Vector2:
-	if trail.is_empty():
-		return global_position
+func _trail_length() -> float:
 	var traveled := 0.0
-	for i in range(trail.size() - 1):
-		var step := trail[i].distance_to(trail[i + 1])
+	var previous := global_position
+	for point in trail:
+		traveled += previous.distance_to(point)
+		previous = point
+	return traveled
+
+
+func _point_along_trail(distance: float) -> Vector2:
+	var previous := global_position
+	var traveled := 0.0
+	for point in trail:
+		var step := previous.distance_to(point)
 		if traveled + step >= distance:
 			var remain := distance - traveled
 			var t := 0.0 if step <= 0.001 else remain / step
-			return trail[i].lerp(trail[i + 1], t)
+			return previous.lerp(point, t)
 		traveled += step
+		previous = point
+	if trail.is_empty():
+		return global_position
 	return trail[trail.size() - 1]
 
 
