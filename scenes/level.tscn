@@ -1,11 +1,11 @@
-[gd_scene load_steps=10 format=3 uid="uid://rvvcdu10webb"]
+[gd_scene load_steps=8 format=3 uid="uid://rvvcdu10webb"]
 
 [ext_resource type="Script" uid="uid://bf6rrdy7kng0h" path="res://scripts/level.gd" id="1_mx8sn"]
 [ext_resource type="Script" uid="uid://cinfmap0path001" path="res://scripts/infinity_map.gd" id="2_map"]
 [ext_resource type="PackedScene" uid="uid://b4dl6dnvlnoqa" path="res://scenes/player/head_snake.tscn" id="3_head"]
 [ext_resource type="Script" uid="uid://dh8vnnm3ndcau" path="res://scripts/player/camera_2d.gd" id="4_cam"]
 [ext_resource type="PackedScene" path="res://scenes/note.tscn" id="5_note"]
-[ext_resource type="Shader" path="res://shaders/dungeon_vignette.gdshader" id="6_vignette"]
+[ext_resource type="Shader" uid="uid://dpx00ajukwrod" path="res://shaders/dungeon_vignette.gdshader" id="6_vignette"]
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_vignette"]
 shader = ExtResource("6_vignette")

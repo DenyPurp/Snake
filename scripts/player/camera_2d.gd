@@ -31,9 +31,9 @@ func _fit_snake(player: Node2D) -> void:
 		var view := get_viewport_rect().size
 		var extent := Vector2.ZERO
 		for point in player.body_points():
-			var offset: Vector2 = point - player.global_position
-			extent.x = maxf(extent.x, absf(offset.x))
-			extent.y = maxf(extent.y, absf(offset.y))
+			var body_offset: Vector2 = point - player.global_position
+			extent.x = maxf(extent.x, absf(body_offset.x))
+			extent.y = maxf(extent.y, absf(body_offset.y))
 		var width := 8.0
 		if player.has_method("body_width"):
 			width = 8.0 * float(player.body_width())
