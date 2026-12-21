@@ -6,7 +6,6 @@ const BASE_SPEED := 80.0
 const BOOST_SPEED := 160.0
 const BASE_TURN_SPEED := 1.6
 const BOOST_TURN_SPEED := 3.0
-const MOVE_INTERVAL := 0.12
 const SLOW_FACTOR := 0.55
 const SLOW_DURATION := 3.0
 const BOOST_DURATION := 3.0
@@ -29,7 +28,6 @@ var is_alive: bool = true
 var steer_input: float = 0.0
 var boost_time_left: float = 0.0
 var slow_time_left: float = 0.0
-var move_accum: float = 0.0
 var cooldown_left: float = 0.0
 var space_held: bool = false
 var space_boosting: bool = false
@@ -147,31 +145,22 @@ func _physics_process(delta: float) -> void:
 func move_step(delta: float) -> void:
 	if not is_alive:
 		return
-	move_accum += delta
-	while move_accum >= MOVE_INTERVAL and is_alive:
-		move_accum -= MOVE_INTERVAL
-		_take_move_step()
-	map.advance_wall(delta)
-	if is_alive and (map.hits_map_wall(global_position) or map.wall_catches(snake_progress)):
-		game_over()
-
-
-func _take_move_step() -> void:
-	rotation += steer_input * current_turn_speed() * MOVE_INTERVAL
-	var next_position := global_position + Vector2.RIGHT.rotated(rotation) * current_speed() * MOVE_INTERVAL
+	rotation += steer_input * current_turn_speed() * delta
+	var next_position := global_position + Vector2.RIGHT.rotated(rotation) * current_speed() * delta
 	var gained: float = map.progress_delta(global_position, next_position)
 	if gained < 0.0:
 		next_position = global_position
 		gained = 0.0
 	global_position = next_position
 	snake_progress += gained
+	map.advance_wall(delta)
 	_record_trail()
 	_sync_segments()
 	if map.hits_map_wall(global_position) or map.wall_catches(snake_progress):
 		game_over()
 		return
 	_check_tail()
-	_collect_pickups()
+	_check_center()
 
 
 func grow() -> void:
@@ -261,23 +250,22 @@ func _check_tail() -> void:
 			return
 
 
-func _collect_pickups() -> void:
-	var remaining: Array[Node2D] = []
-	for food in foods:
-		if food == null or not is_instance_valid(food):
-			continue
-		if global_position.distance_to(food.global_position) <= PICKUP_RADIUS:
-			_apply_food(food)
-		else:
-			remaining.append(food)
-	foods = remaining
+func collect_apple(food: Node2D) -> void:
+	if not is_alive or food == null or not is_instance_valid(food):
+		return
+	_apply_food(food)
 
-	if note_present and global_position.distance_to(note_position) <= PICKUP_RADIUS:
-		note_present = false
-		var level_note := get_parent()
-		if level_note.has_method("on_note_collected"):
-			level_note.on_note_collected()
 
+func collect_note() -> void:
+	if not is_alive or not note_present:
+		return
+	note_present = false
+	var level_note := get_parent()
+	if level_note.has_method("on_note_collected"):
+		level_note.on_note_collected()
+
+
+func _check_center() -> void:
 	if global_position.distance_to(map.CENTER) <= PICKUP_RADIUS + 4.0:
 		var level_center := get_parent()
 		if level_center.has_method("on_center_passed"):

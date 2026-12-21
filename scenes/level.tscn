@@ -1,9 +1,10 @@
-[gd_scene load_steps=7 format=3 uid="uid://rvvcdu10webb"]
+[gd_scene load_steps=8 format=3 uid="uid://rvvcdu10webb"]
 
 [ext_resource type="Script" uid="uid://bf6rrdy7kng0h" path="res://scripts/level.gd" id="1_mx8sn"]
 [ext_resource type="Script" uid="uid://cinfmap0path001" path="res://scripts/infinity_map.gd" id="2_map"]
 [ext_resource type="PackedScene" uid="uid://b4dl6dnvlnoqa" path="res://scenes/player/head_snake.tscn" id="3_head"]
 [ext_resource type="Script" uid="uid://dh8vnnm3ndcau" path="res://scripts/player/camera_2d.gd" id="4_cam"]
+[ext_resource type="PackedScene" path="res://scenes/note.tscn" id="5_note"]
 
 [node name="Level" type="Node"]
 script = ExtResource("1_mx8sn")
@@ -27,11 +28,7 @@ script = ExtResource("2_map")
 
 [node name="HeadSnake" parent="." instance=ExtResource("3_head")]
 
-[node name="Note" type="Node2D" parent="."]
-
-[node name="NoteMark" type="Polygon2D" parent="Note"]
-color = Color(0.95, 0.82, 0.35, 1)
-polygon = PackedVector2Array(-5, -6, 5, -6, 5, 6, -5, 6)
+[node name="Note" parent="." instance=ExtResource("5_note")]
 
 [node name="UI" type="CanvasLayer" parent="."]
 
