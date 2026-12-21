@@ -1,5 +1,24 @@
 extends SceneTree
 
+func _check_segment_gaps(head: Node, failures: PackedStringArray, label: String) -> void:
+	var spacing: float = head.segment_spacing()
+	var sprite_size: float = 16.0 * float(head.body_width())
+	var points: Array = head.body_points()
+	if points.size() < 2:
+		failures.append("%s snake has no segments to space" % label)
+		return
+	var previous: Vector2 = points[0]
+	for i in range(1, points.size()):
+		var gap: float = previous.distance_to(points[i])
+		if gap + 0.35 < sprite_size:
+			failures.append("%s segments overlap: gap %s size %s" % [label, str(gap), str(sprite_size)])
+			return
+		if absf(gap - spacing) > 0.6:
+			failures.append("%s segment spacing is %s, expected %s" % [label, str(gap), str(spacing)])
+			return
+		previous = points[i]
+
+
 func _initialize() -> void:
 	var failures: PackedStringArray = []
 	var cooldown_value := 0.0
@@ -46,8 +65,18 @@ func _initialize() -> void:
 		failures.append("camera is not attached to the snake")
 	if level.get_node_or_null("Vignette/Shade") == null:
 		failures.append("dungeon corner shading is missing")
+	var backdrop := level.get_node_or_null("Backdrop/ColorRect") as ColorRect
+	if backdrop == null:
+		failures.append("map background is missing")
+	else:
+		var bg: Color = backdrop.color
+		if bg.r <= bg.g or bg.g <= bg.b:
+			failures.append("background is not brown: %s" % str(bg))
+		if bg.r > 0.28 or (bg.r + bg.g + bg.b) / 3.0 > 0.22:
+			failures.append("background is too bright: %s" % str(bg))
 	if absf(head.body_width() - 1.0) > 0.001:
 		failures.append("start snake width changed")
+	_check_segment_gaps(head, failures, "start")
 	var lap_label: Label = level.get_node_or_null("UI/LapLabel")
 	if lap_label == null or not lap_label.visible or not lap_label.text.contains("0"):
 		failures.append("lap counter is missing at the start")
@@ -88,6 +117,25 @@ func _initialize() -> void:
 	await process_frame
 	if camera.global_position.distance_to(head.global_position) > 4.0:
 		failures.append("camera did not follow the snake")
+
+	for _grow in range(6):
+		head.grow()
+	_check_segment_gaps(head, failures, "grown")
+	head.set_space_held(true)
+	for _boost_step in range(24):
+		head.move_step(0.05)
+	_check_segment_gaps(head, failures, "boost")
+	head.set_space_held(false)
+	head.advance_boost(0.0)
+	head.apply_slow()
+	for _slow_step in range(24):
+		head.move_step(0.05)
+	_check_segment_gaps(head, failures, "slow")
+	head.slow_time_left = 0.0
+	head.space_boosting = false
+	head.boost_time_left = 0.0
+	head.cooldown_left = 0.0
+	head.space_held = false
 
 	var length_before_boost: int = head.get_length()
 	head.set_space_held(true)
