@@ -163,9 +163,19 @@ func _initialize() -> void:
 	if head.get_length() != shrunk_from - 1:
 		failures.append("green apple did not remove a segment")
 
+	var apple_count: int = level.foods.size()
+	if apple_count <= 3:
+		failures.append("apple count did not increase: %s" % str(apple_count))
 	var kinds := {}
 	for food in level.foods:
 		kinds[str(food.get_meta("kind"))] = true
+		if not level.get_node("InfinityMap").is_on_track(food.global_position):
+			failures.append("apple spawned off the track")
+			break
+		var spikes_node: Node = level.get_node_or_null("Spikes")
+		if spikes_node and food.global_position.distance_to(spikes_node.global_position) < 36.0:
+			failures.append("apple spawned on the spikes")
+			break
 	if not kinds.has("red") or not kinds.has("yellow") or not kinds.has("green"):
 		failures.append("level is missing one of the three apples")
 	for food in level.foods:
@@ -183,6 +193,10 @@ func _initialize() -> void:
 	elif not level.get_node("InfinityMap").is_on_track(spikes.global_position):
 		failures.append("spike trap is off the track")
 
+	var count_before_eat: int = level.foods.size()
+	var known_ids := {}
+	for food in level.foods:
+		known_ids[food.get_instance_id()] = true
 	var eaten: Node2D = level.foods[0]
 	var eaten_id := eaten.get_instance_id()
 	var eaten_kind := str(eaten.get_meta("kind"))
@@ -191,9 +205,11 @@ func _initialize() -> void:
 	await process_frame
 	if is_instance_id_valid(eaten_id):
 		failures.append("collected apple did not disappear")
+	if level.foods.size() != count_before_eat:
+		failures.append("apple count changed after pickup")
 	var replacement: Node2D = null
 	for food in level.foods:
-		if str(food.get_meta("kind")) == eaten_kind:
+		if str(food.get_meta("kind")) == eaten_kind and not known_ids.has(food.get_instance_id()):
 			replacement = food
 	if replacement == null:
 		failures.append("apple did not respawn")

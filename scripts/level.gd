@@ -6,6 +6,7 @@ const APPLE_SCENES := {
 	"green": preload("res://scenes/food/green_apple.tscn"),
 }
 const APPLE_KINDS := ["red", "yellow", "green"]
+const APPLES_PER_KIND := 3
 const SPIKES_SCENE := preload("res://scenes/spikes.tscn")
 
 var pause_menu_scene = preload("res://scenes/ui/pause_menu.tscn")
@@ -25,7 +26,8 @@ func _ready() -> void:
 	_setup_note()
 	_spawn_spikes()
 	for kind in APPLE_KINDS:
-		_spawn_food(kind, Vector2.INF)
+		for _copy in range(APPLES_PER_KIND):
+			_spawn_food(kind, Vector2.INF)
 	head.bind_pickups(foods, map.note_position, note_marker.visible)
 	if GameState.note_collected:
 		note_label.text = "Note: Pass through the center."
@@ -94,7 +96,7 @@ func _spawn_food(kind: String, avoid_position: Vector2) -> void:
 
 
 func _pick_food_position(avoid_position: Vector2) -> Vector2:
-	for _attempt in range(32):
+	for _attempt in range(64):
 		var point: Vector2 = map.random_track_point()
 		if point.distance_to(head.global_position) < 64.0:
 			continue
