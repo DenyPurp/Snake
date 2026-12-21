@@ -256,6 +256,12 @@ func collect_apple(food: Node2D) -> void:
 	_apply_food(food)
 
 
+func hit_spikes() -> void:
+	if not is_alive:
+		return
+	shrink()
+
+
 func collect_note() -> void:
 	if not is_alive or not note_present:
 		return
