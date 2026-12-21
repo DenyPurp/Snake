@@ -67,28 +67,69 @@ func _initialize() -> void:
 		failures.append("camera did not follow the snake")
 
 	var length_before_boost: int = head.get_length()
-	if not head.try_start_boost():
-		failures.append("space boost did not start")
+	head.set_space_held(true)
+	if not head.is_boosting():
+		failures.append("holding space did not start boost")
 	if head.current_speed() <= head.BASE_SPEED:
 		failures.append("boost did not raise speed")
 	if head.current_turn_speed() <= head.BASE_TURN_SPEED:
 		failures.append("boost did not sharpen turning")
-	head.advance_boost(3.0)
+	head.advance_boost(4.0)
+	if not head.is_boosting():
+		failures.append("boost ended while space was held")
+	head.set_space_held(false)
+	head.advance_boost(0.0)
 	if head.is_boosting():
-		failures.append("boost lasted longer than 3 seconds")
+		failures.append("boost continued after space was released")
 	if head.get_length() != length_before_boost:
 		failures.append("boost removed segments")
-	if head.try_start_boost():
-		failures.append("boost restarted during cooldown")
 	if absf(head.BOOST_COOLDOWN - 5.0) > 0.001:
 		failures.append("cooldown is not 5 seconds")
+	head.set_space_held(true)
+	if head.is_boosting():
+		failures.append("boost restarted during cooldown")
+	head.set_space_held(false)
 	head.advance_boost(4.9)
-	if head.try_start_boost():
+	head.set_space_held(true)
+	if head.is_boosting():
 		failures.append("boost available before cooldown finished")
+	head.set_space_held(false)
 	head.advance_boost(0.2)
-	if not head.try_start_boost():
+	head.set_space_held(true)
+	if not head.is_boosting():
 		failures.append("boost stayed locked after 5 second cooldown")
-	head.advance_boost(3.0)
+	head.set_space_held(false)
+	head.advance_boost(0.0)
+
+	var progress_before: float = head.snake_progress
+	var position_before: Vector2 = head.global_position
+	head.rotation += PI
+	head.move_step(0.2)
+	if head.snake_progress + 0.01 < progress_before:
+		failures.append("snake traveled backward")
+	if head.global_position.distance_to(position_before) > 1.0:
+		failures.append("backward move was not blocked")
+	head.rotation -= PI
+
+	var map_node: Node = level.get_node("InfinityMap")
+	if map_node.ATLAS == null:
+		failures.append("map texture atlas missing")
+	head.global_position = Vector2(map_node.RADIUS + map_node.HALF_WIDTH + 8.0, 0.0)
+	head.move_step(0.016)
+	if head.is_alive:
+		failures.append("map wall collision did not kill")
+	# Restore a live snake for the remaining checks.
+	head.is_alive = true
+	head.global_position = map_node.start_position
+	head.snake_progress = 0.0
+	map_node.wall_progress = 20.0
+	head.move_step(0.016)
+	if head.is_alive:
+		failures.append("chasing wall did not kill")
+	head.is_alive = true
+	head.global_position = map_node.start_position
+	head.snake_progress = 0.0
+	map_node.wall_progress = -map_node.WALL_GAP
 
 	var red := Node2D.new()
 	red.set_meta("kind", "red")
