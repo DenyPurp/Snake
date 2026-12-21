@@ -9,6 +9,7 @@ const WALL_GAP := 72.0
 const ATLAS := preload("res://assets/photo_2025-10-08_15-44-50.jpg")
 const FLOOR_TILES := [Vector2i(3, 5), Vector2i(4, 5), Vector2i(6, 1)]
 const WALL_TILES := [Vector2i(1, 1), Vector2i(2, 1), Vector2i(7, 3)]
+const TILE_MODULATE := Color(0.42, 0.36, 0.30, 1.0)
 
 var start_position: Vector2 = Vector2.ZERO
 var finish_position: Vector2 = Vector2.ZERO
@@ -91,7 +92,7 @@ func _draw_tiles() -> void:
 				tile = WALL_TILES[i % WALL_TILES.size()]
 			var region := Rect2(tile.x * 8, tile.y * 8, 8, 8)
 			var dest := Rect2(center - Vector2(TILE, TILE) * 0.5, Vector2(TILE, TILE))
-			draw_texture_rect_region(ATLAS, dest, region)
+			draw_texture_rect_region(ATLAS, dest, region, TILE_MODULATE)
 		radial += TILE
 
 
