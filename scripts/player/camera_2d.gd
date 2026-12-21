@@ -1,6 +1,9 @@
 extends Camera2D
 
 const FOLLOW_ZOOM := 2.0
+const MIN_ZOOM := 0.35
+const FIT_MARGIN := 18.0
+const ZOOM_STEP := 0.08
 
 var _snapped := false
 
@@ -16,6 +19,33 @@ func _process(_delta: float) -> void:
 	if player == null:
 		return
 	global_position = player.global_position
+	_fit_snake(player)
 	if not _snapped:
 		reset_smoothing()
 		_snapped = true
+
+
+func _fit_snake(player: Node2D) -> void:
+	var target := FOLLOW_ZOOM
+	if player.has_method("body_points"):
+		var view := get_viewport_rect().size
+		var extent := Vector2.ZERO
+		for point in player.body_points():
+			var offset: Vector2 = point - player.global_position
+			extent.x = maxf(extent.x, absf(offset.x))
+			extent.y = maxf(extent.y, absf(offset.y))
+		var width := 8.0
+		if player.has_method("body_width"):
+			width = 8.0 * float(player.body_width())
+		extent += Vector2(width + FIT_MARGIN, width + FIT_MARGIN)
+		if extent.x > 1.0:
+			target = minf(target, (view.x * 0.5) / extent.x)
+		if extent.y > 1.0:
+			target = minf(target, (view.y * 0.5) / extent.y)
+		target = clampf(target, MIN_ZOOM, FOLLOW_ZOOM)
+	var next := zoom.x
+	if next > target:
+		next = maxf(target, next - ZOOM_STEP)
+	elif next < target:
+		next = minf(target, next + ZOOM_STEP)
+	zoom = Vector2(next, next)
