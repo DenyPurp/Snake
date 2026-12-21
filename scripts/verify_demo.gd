@@ -46,6 +46,11 @@ func _initialize() -> void:
 	var start_pos: Vector2 = head.global_position
 	var start_rot: float = head.rotation
 	head.steer(0.0)
+	if head.BASE_SPEED >= 150.0:
+		failures.append("snake is not slower than the old speed")
+	head.move_step(0.05)
+	if head.global_position.distance_to(start_pos) > 0.01:
+		failures.append("snake moved before the step interval")
 	head.move_step(0.2)
 	var forward := Vector2.RIGHT.rotated(start_rot)
 	if (head.global_position - start_pos).dot(forward) <= 0.0:
@@ -145,11 +150,12 @@ func _initialize() -> void:
 	head._apply_food(red)
 	if head.get_length() != grown_from + 1:
 		failures.append("red apple did not add a segment")
-	head.apply_instant_boost()
-	head.advance_boost(3.0)
+	var speed_before_yellow: float = head.current_speed()
 	head._apply_food(yellow)
-	if not head.is_boosting():
-		failures.append("yellow apple did not start an instant boost")
+	if head.is_boosting():
+		failures.append("yellow apple started a boost")
+	if head.current_speed() >= speed_before_yellow:
+		failures.append("yellow apple did not slow the snake")
 	var shrunk_from: int = head.get_length()
 	head._apply_food(green)
 	if head.get_length() != shrunk_from - 1:
