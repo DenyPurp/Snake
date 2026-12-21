@@ -49,8 +49,8 @@ func _initialize() -> void:
 	if head.BASE_SPEED >= 150.0:
 		failures.append("snake is not slower than the old speed")
 	head.move_step(0.05)
-	if head.global_position.distance_to(start_pos) > 0.01:
-		failures.append("snake moved before the step interval")
+	if head.global_position.distance_to(start_pos) <= 0.01:
+		failures.append("snake movement is not continuous")
 	head.move_step(0.2)
 	var forward := Vector2.RIGHT.rotated(start_rot)
 	if (head.global_position - start_pos).dot(forward) <= 0.0:

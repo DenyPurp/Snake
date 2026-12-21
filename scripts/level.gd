@@ -1,6 +1,10 @@
 extends Node
 
-const FOOD_SCENE := preload("res://scenes/food/food.tscn")
+const APPLE_SCENES := {
+	"red": preload("res://scenes/food/red_apple.tscn"),
+	"yellow": preload("res://scenes/food/yellow_apple.tscn"),
+	"green": preload("res://scenes/food/green_apple.tscn"),
+}
 const APPLE_KINDS := ["red", "yellow", "green"]
 
 var pause_menu_scene = preload("res://scenes/ui/pause_menu.tscn")
@@ -72,24 +76,11 @@ func _setup_note() -> void:
 
 
 func _spawn_food(kind: String, avoid_position: Vector2) -> void:
-	var food := FOOD_SCENE.instantiate()
+	var food: Node2D = APPLE_SCENES[kind].instantiate()
 	add_child(food)
 	food.position = _pick_food_position(avoid_position)
 	food.set_meta("kind", kind)
-	_tint_food(food, kind)
 	foods.append(food)
-
-
-func _tint_food(food: Node2D, kind: String) -> void:
-	var sprite := food.get_node_or_null("Sprite2D") as Sprite2D
-	if sprite == null:
-		return
-	if kind == "red":
-		sprite.modulate = Color(1.0, 0.25, 0.22, 1.0)
-	elif kind == "yellow":
-		sprite.modulate = Color(1.0, 0.86, 0.2, 1.0)
-	else:
-		sprite.modulate = Color(0.35, 0.9, 0.32, 1.0)
 
 
 func _pick_food_position(avoid_position: Vector2) -> Vector2:
