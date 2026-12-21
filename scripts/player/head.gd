@@ -21,6 +21,9 @@ var is_alive: bool = true
 var steer_input: float = 0.0
 var boost_time_left: float = 0.0
 var cooldown_left: float = 0.0
+var space_held: bool = false
+var space_boosting: bool = false
+var snake_progress: float = 0.0
 var foods: Array[Node2D] = []
 var note_position: Vector2 = Vector2(99999, 99999)
 var note_present: bool = false
@@ -51,7 +54,7 @@ func get_length() -> int:
 
 
 func is_boosting() -> bool:
-	return boost_time_left > 0.0
+	return space_boosting or boost_time_left > 0.0
 
 
 func current_speed() -> float:
@@ -62,12 +65,20 @@ func current_turn_speed() -> float:
 	return BOOST_TURN_SPEED if is_boosting() else BASE_TURN_SPEED
 
 
+func set_space_held(held: bool) -> void:
+	space_held = held
+	if space_held:
+		try_start_boost()
+	elif space_boosting:
+		_end_space_boost()
+
+
 func try_start_boost() -> bool:
 	if not is_alive:
 		return false
-	if is_boosting() or cooldown_left > 0.0:
+	if space_boosting or cooldown_left > 0.0:
 		return false
-	boost_time_left = BOOST_DURATION
+	space_boosting = true
 	return true
 
 
@@ -78,12 +89,22 @@ func apply_instant_boost() -> void:
 
 
 func advance_boost(delta: float) -> void:
+	if space_held and not space_boosting and cooldown_left <= 0.0:
+		try_start_boost()
+	if not space_held and space_boosting:
+		_end_space_boost()
 	if boost_time_left > 0.0:
 		boost_time_left = maxf(boost_time_left - delta, 0.0)
-		if boost_time_left == 0.0:
+		if boost_time_left == 0.0 and not space_boosting:
 			cooldown_left = BOOST_COOLDOWN
-	elif cooldown_left > 0.0:
+	elif cooldown_left > 0.0 and not space_boosting:
 		cooldown_left = maxf(cooldown_left - delta, 0.0)
+
+
+func _end_space_boost() -> void:
+	space_boosting = false
+	if boost_time_left <= 0.0:
+		cooldown_left = BOOST_COOLDOWN
 
 
 func steer(direction: float) -> void:
@@ -94,13 +115,16 @@ func _unhandled_input(event: InputEvent) -> void:
 	if not is_alive or get_tree().paused:
 		return
 	if event.is_action_pressed("boost"):
-		try_start_boost()
+		set_space_held(true)
+	elif event.is_action_released("boost"):
+		set_space_held(false)
 
 
 func _physics_process(delta: float) -> void:
 	if not is_alive or get_tree().paused:
 		return
 	_read_steer()
+	set_space_held(Input.is_action_pressed("boost"))
 	advance_boost(delta)
 	move_step(delta)
 
@@ -110,9 +134,18 @@ func move_step(delta: float) -> void:
 		return
 	rotation += steer_input * current_turn_speed() * delta
 	var next_position := global_position + Vector2.RIGHT.rotated(rotation) * current_speed() * delta
-	global_position = map.clamp_to_track(next_position)
+	var gained: float = map.progress_delta(global_position, next_position)
+	if gained < 0.0:
+		next_position = global_position
+		gained = 0.0
+	global_position = next_position
+	snake_progress += gained
+	map.advance_wall(delta)
 	_record_trail()
 	_sync_segments()
+	if map.hits_map_wall(global_position) or map.wall_catches(snake_progress):
+		game_over()
+		return
 	_check_tail()
 	_collect_pickups()
 
