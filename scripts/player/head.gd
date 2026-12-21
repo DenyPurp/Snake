@@ -10,6 +10,7 @@ const SLOW_FACTOR := 0.55
 const SLOW_DURATION := 3.0
 const BOOST_DURATION := 3.0
 const BOOST_COOLDOWN := 5.0
+const SIZE_SPEED_FACTOR := 0.99
 const PICKUP_RADIUS := 14.0
 const TAIL_RADIUS := 10.0
 const APPLES := {
@@ -32,6 +33,7 @@ var cooldown_left: float = 0.0
 var space_held: bool = false
 var space_boosting: bool = false
 var snake_progress: float = 0.0
+var size_increases: int = 0
 var foods: Array[Node2D] = []
 var note_position: Vector2 = Vector2(99999, 99999)
 var note_present: bool = false
@@ -67,6 +69,7 @@ func is_boosting() -> bool:
 
 func current_speed() -> float:
 	var speed := BOOST_SPEED if is_boosting() else BASE_SPEED
+	speed *= pow(SIZE_SPEED_FACTOR, float(size_increases))
 	if slow_time_left > 0.0:
 		speed *= SLOW_FACTOR
 	return speed
@@ -165,6 +168,7 @@ func move_step(delta: float) -> void:
 
 func grow() -> void:
 	_add_segment_node()
+	size_increases += 1
 	var tail := trail[trail.size() - 1] if not trail.is_empty() else global_position
 	trail.append(tail)
 	_sync_segments()

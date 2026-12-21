@@ -5,7 +5,7 @@
 [sub_resource type="RectangleShape2D" id="RectangleShape2D_spikes"]
 size = Vector2(18, 14)
 
-[node name="Spikes" type="Node2D"]
+[node name="Spikes" type="Node2D" groups=["spikes"]]
 script = ExtResource("1_spikes")
 
 [node name="Area2D" type="Area2D" parent="."]
