@@ -10,6 +10,11 @@ const BOOST_DURATION := 3.0
 const BOOST_COOLDOWN := 5.0
 const PICKUP_RADIUS := 14.0
 const TAIL_RADIUS := 10.0
+const APPLES := {
+	"red": preload("res://scripts/food/red_apple.gd"),
+	"yellow": preload("res://scripts/food/yellow_apple.gd"),
+	"green": preload("res://scripts/food/green_apple.gd"),
+}
 
 @export var segment_scene: PackedScene
 @export var game_over_ui_scene: PackedScene
@@ -264,12 +269,8 @@ func _apply_food(food: Node2D) -> void:
 	var kind := "red"
 	if food.has_meta("kind"):
 		kind = str(food.get_meta("kind"))
-	if kind == "red":
-		grow()
-	elif kind == "yellow":
-		apply_instant_boost()
-	elif kind == "green":
-		shrink()
+	var apple = APPLES.get(kind, APPLES["red"])
+	apple.apply(self)
 	var level := get_parent()
 	if level.has_method("on_food_eaten"):
 		level.on_food_eaten(food)
