@@ -68,6 +68,10 @@ func body_width() -> float:
 	return 1.0 + WIDTH_PER_SEGMENT * float(maxi(get_length() - START_LENGTH, 0))
 
 
+func segment_spacing() -> float:
+	return SEGMENT_DISTANCE * body_width()
+
+
 func body_points() -> Array[Vector2]:
 	var points: Array[Vector2] = [global_position]
 	for segment in segments:
@@ -181,7 +185,7 @@ func move_step(delta: float) -> void:
 func grow() -> void:
 	_add_segment_node()
 	size_increases += 1
-	_extend_trail_behind(SEGMENT_DISTANCE)
+	_extend_trail_behind(segment_spacing())
 	_sync_segments()
 	_apply_width()
 
@@ -192,6 +196,7 @@ func shrink() -> void:
 		return
 	var segment: Node2D = segments.pop_back()
 	segment.queue_free()
+	_sync_segments()
 	_apply_width()
 
 
@@ -212,7 +217,7 @@ func _place_start() -> void:
 	trail = [global_position]
 	for _i in range(START_LENGTH - 1):
 		_add_segment_node()
-		var back := global_position - Vector2.RIGHT.rotated(rotation) * SEGMENT_DISTANCE * float(segments.size())
+		var back := global_position - Vector2.RIGHT.rotated(rotation) * segment_spacing() * float(segments.size())
 		trail.append(back)
 	_sync_segments()
 	_apply_width()
@@ -254,7 +259,7 @@ func _record_trail() -> void:
 
 
 func _trim_trail() -> void:
-	var keep := SEGMENT_DISTANCE * float(get_length() + 1)
+	var keep := segment_spacing() * float(get_length() + 1)
 	var traveled := 0.0
 	for i in range(trail.size() - 1):
 		traveled += trail[i].distance_to(trail[i + 1])
@@ -275,11 +280,11 @@ func _extend_trail_behind(distance: float) -> void:
 
 
 func _sync_segments() -> void:
-	var needed := SEGMENT_DISTANCE * float(maxi(segments.size(), 1))
+	var needed := segment_spacing() * float(maxi(segments.size(), 1))
 	while _trail_length() + 0.01 < needed:
-		_extend_trail_behind(SEGMENT_DISTANCE)
+		_extend_trail_behind(segment_spacing())
 	for i in range(segments.size()):
-		segments[i].global_position = _point_along_trail(SEGMENT_DISTANCE * float(i + 1))
+		segments[i].global_position = _point_along_trail(segment_spacing() * float(i + 1))
 
 
 func _trail_length() -> float:
