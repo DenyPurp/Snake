@@ -6,9 +6,10 @@ const APPLE_SCENES := {
 	"green": preload("res://scenes/food/green_apple.tscn"),
 }
 const APPLE_KINDS := ["red", "yellow", "green"]
-const APPLES_PER_KIND := 3
+const APPLES_PER_KIND := 10
+const START_SPIKES := 10
 const SPIKES_SCENE := preload("res://scenes/spikes.tscn")
-const SPIKE_SPACING := 700.0
+const SPIKE_SPACING := 480.0
 
 var pause_menu_scene = preload("res://scenes/ui/pause_menu.tscn")
 var foods: Array[Node2D] = []
@@ -28,7 +29,8 @@ var lap_count: int = 0
 func _ready() -> void:
 	randomize()
 	_setup_note()
-	_spawn_spike()
+	for _spike in range(START_SPIKES):
+		_spawn_spike()
 	_update_lap_label()
 	for kind in APPLE_KINDS:
 		for _copy in range(APPLES_PER_KIND):
@@ -62,7 +64,7 @@ func sync_laps() -> void:
 		return
 	lap_count = laps
 	_update_lap_label()
-	while spike_traps.size() < 1 + lap_count:
+	while spike_traps.size() < START_SPIKES + lap_count:
 		_spawn_spike()
 
 
@@ -135,7 +137,7 @@ func _spawn_food(kind: String, avoid_position: Vector2) -> void:
 
 
 func _pick_food_position(avoid_position: Vector2) -> Vector2:
-	for _attempt in range(64):
+	for _attempt in range(128):
 		var point: Vector2 = map.random_track_point()
 		if point.distance_to(head.global_position) < 64.0:
 			continue
