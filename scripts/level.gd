@@ -19,7 +19,7 @@ func _ready() -> void:
 	randomize()
 	_setup_note()
 	for kind in APPLE_KINDS:
-		_spawn_food(kind)
+		_spawn_food(kind, Vector2.INF)
 	head.bind_pickups(foods, map.note_position, note_marker.visible)
 	if GameState.note_collected:
 		note_label.text = "Note: Pass through the center."
@@ -36,12 +36,16 @@ func _input(event: InputEvent) -> void:
 
 func on_food_eaten(food: Node2D) -> void:
 	var kind := "red"
+	var old_position := Vector2.ZERO
 	if food and food.has_meta("kind"):
 		kind = str(food.get_meta("kind"))
+	if food and is_instance_valid(food):
+		old_position = food.global_position
+		food.visible = false
 	foods.erase(food)
 	if food and is_instance_valid(food):
 		food.queue_free()
-	_spawn_food(kind)
+	_spawn_food(kind, old_position)
 	head.set_foods(foods)
 
 
@@ -67,10 +71,10 @@ func _setup_note() -> void:
 	note_marker.visible = not GameState.note_collected
 
 
-func _spawn_food(kind: String) -> void:
+func _spawn_food(kind: String, avoid_position: Vector2) -> void:
 	var food := FOOD_SCENE.instantiate()
 	add_child(food)
-	food.position = _pick_food_position()
+	food.position = _pick_food_position(avoid_position)
 	food.set_meta("kind", kind)
 	_tint_food(food, kind)
 	foods.append(food)
@@ -88,16 +92,18 @@ func _tint_food(food: Node2D, kind: String) -> void:
 		sprite.modulate = Color(0.35, 0.9, 0.32, 1.0)
 
 
-func _pick_food_position() -> Vector2:
-	for _attempt in range(24):
+func _pick_food_position(avoid_position: Vector2) -> Vector2:
+	for _attempt in range(32):
 		var point: Vector2 = map.random_track_point()
-		if point.distance_to(head.global_position) < 48.0:
+		if point.distance_to(head.global_position) < 64.0:
 			continue
-		if note_marker.visible and point.distance_to(map.note_position) < 28.0:
+		if avoid_position != Vector2.INF and point.distance_to(avoid_position) < 80.0:
+			continue
+		if note_marker.visible and point.distance_to(map.note_position) < 36.0:
 			continue
 		var crowded := false
 		for food in foods:
-			if food and is_instance_valid(food) and point.distance_to(food.position) < 36.0:
+			if food and is_instance_valid(food) and point.distance_to(food.position) < 48.0:
 				crowded = true
 				break
 		if not crowded:
