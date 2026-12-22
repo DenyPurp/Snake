@@ -1,3 +1,7 @@
 # Godot 4+ specific ignores
 .godot/
 /android/
+
+# Local editor state and temporary plugin copies
+/Snake/.obsidian/
+/addons/godot-git-plugin/windows/~*

@@ -19,13 +19,17 @@ run/main_scene="uid://npeiis22twna"
 config/features=PackedStringArray("4.8", "Mobile")
 config/icon="res://sprites/icon.svg"
 
+[autoload]
+
+GamePalette="*res://scripts/palette.gd"
+
 [display]
 
 window/size/viewport_width=640
 window/size/viewport_height=320
 window/size/window_width_override=1280
 window/size/window_height_override=720
-window/stretch/mode="viewport"
+window/stretch/mode="canvas_items"
 
 [editor]
 
@@ -189,6 +193,10 @@ pause={
 2d_physics/layer_2="player"
 2d_physics/layer_3="food"
 2d_physics/layer_4="wall"
+
+[physics]
+
+common/physics_interpolation=true
 
 [rendering]
 

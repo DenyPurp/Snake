@@ -1,6 +1,5 @@
-[gd_scene load_steps=9 format=3 uid="uid://b4dl6dnvlnoqa"]
+[gd_scene load_steps=8 format=3 uid="uid://b4dl6dnvlnoqa"]
 
-[ext_resource type="PackedScene" uid="uid://d0l2ewejbvid3" path="res://scenes/food/food_spawn.tscn" id="1_dkmmu"]
 [ext_resource type="Script" uid="uid://bf7neb2rhlb70" path="res://scripts/player/head.gd" id="1_k3tyt"]
 [ext_resource type="PackedScene" uid="uid://dyenqdp6ey52y" path="res://scenes/player/segment_body.tscn" id="2_fjwty"]
 [ext_resource type="Texture2D" uid="uid://djgswfhm00yqa" path="res://sprites/head.tres" id="2_k3tyt"]
@@ -22,9 +21,7 @@ segment_scene = ExtResource("2_fjwty")
 game_over_ui_scene = ExtResource("3_bem2n")
 pause_ui_scene = ExtResource("4_u8to8")
 
-[node name="FoodManager" type="Node" parent="."]
 
-[node name="Food_spawn" parent="FoodManager" instance=ExtResource("1_dkmmu")]
 
 [node name="CollisionShape2D" type="CollisionShape2D" parent="."]
 position = Vector2(-0.23454033, -4.6490776e-09)
@@ -32,8 +29,8 @@ scale = Vector2(0.5, 0.5)
 shape = SubResource("RectangleShape2D_k3tyt")
 
 [node name="Sprite2D" type="Sprite2D" parent="."]
-rotation = 1.5707964
-scale = Vector2(2, 2)
+z_index = 2
+texture_filter = 1
 texture = ExtResource("2_k3tyt")
 
 [node name="Area2D" type="Area2D" parent="."]
@@ -41,5 +38,3 @@ texture = ExtResource("2_k3tyt")
 [node name="CollisionShape2D" type="CollisionShape2D" parent="Area2D"]
 position = Vector2(-1.0421607e-14, -2.3841858e-07)
 shape = SubResource("RectangleShape2D_bem2n")
-
-[connection signal="area_entered" from="Area2D" to="." method="_on_area_2d_area_entered"]

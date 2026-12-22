@@ -22,12 +22,13 @@ var current_slow_factor: float = 1.0
 @export var segment_scene: PackedScene
 @export var game_over_ui_scene: PackedScene
 @export var pause_ui_scene: PackedScene
-@onready var label: Label = %Label
+signal fruit_collected
 
 var segments: Array[Node2D] = []
 var segment_positions: Array[Vector2] = []
 var segment_rotations: Array[float] = []
-var segment_distance: float = 20.0
+var segment_distance: float = 12.5
+var trail_reserve := 0
 var is_alive: bool = true
 var is_boosting: bool = false
 var pause_ui_instance: Node = null
@@ -36,6 +37,9 @@ var count_circle: int = 0
 
 func _ready():
 	add_to_group("player")
+	var grid := ShaderMaterial.new()
+	grid.shader = preload("res://sprites/grid.gdshader")
+	$Sprite2D.material = grid
 	target_rotation = deg_to_rad(0)
 	rotation = target_rotation
 	
@@ -133,48 +137,49 @@ func add_segment():
 		return
 	
 	var new_segment = segment_scene.instantiate() as Node2D
+	new_segment.get_node("Sprite2D").material = $Sprite2D.material
 	get_parent().add_child.call_deferred(new_segment)
 	segments.append(new_segment)
 	
-	if segments.size() == 1:
-		new_segment.global_position = global_position - transform.x * segment_distance
-		new_segment.rotation = rotation
-	else:
-		var last_segment = segments[segments.size() - 2]
-		new_segment.global_position = last_segment.global_position
-		new_segment.rotation = last_segment.rotation
-	
+	if trail_reserve > 0 and segments.size() > 1:
+		# Spawn beside the visible tail, not at the end of the spare path.
+		var last := segments[segments.size()-2]
+		new_segment.position = last.position
+		new_segment.rotation = last.rotation
+		new_segment.reset_physics_interpolation.call_deferred()
+		return
+	var tail := segment_positions.back() as Vector2
+	var angle: float = segment_rotations.back()
+	new_segment.global_position = tail - Vector2.from_angle(angle) * segment_distance
+	new_segment.rotation = angle
 	segment_positions.append(new_segment.global_position)
-	segment_rotations.append(new_segment.rotation)
-
-func update_position_history():
-	segment_positions.push_front(global_position)
-	segment_rotations.push_front(rotation)
-	
-	if segment_positions.size() > segments.size() * 10 + 10:
-		segment_positions.pop_back()
-		segment_rotations.pop_back()
+	segment_rotations.append(angle)
 
 func update_segments():
-	update_position_history()
-	
-	for i in range(segments.size()):
-		var segment = segments[i]
-		var target_index = (i + 1.3) * 5
-		
-		if target_index < segment_positions.size():
-			segment.global_position = segment_positions[target_index]
-			segment.rotation = segment_rotations[target_index]
+	# Sample the path by distance so boost and frost never separate the scales.
+	segment_positions.push_front(global_position)
+	segment_rotations.push_front(rotation)
+	var index := 0
+	var remaining := segment_distance
+	for segment in segments:
+		while index + 1 < segment_positions.size():
+			var start := segment_positions[index]
+			var end := segment_positions[index + 1]
+			var length := start.distance_to(end)
+			if length >= remaining:
+				var weight := remaining / length
+				segment.global_position = start.lerp(end, weight)
+				segment.rotation = lerp_angle(segment_rotations[index], segment_rotations[index + 1], weight)
+				remaining += segment_distance
+				break
+			remaining -= length
+			index += 1
+	segment_positions.resize(mini(index + 2 + trail_reserve, segment_positions.size()))
+	segment_rotations.resize(segment_positions.size())
 
 func grow():
 	add_segment()
+	fruit_collected.emit()
 	
 func set_circle(new_count_circle : int) -> void:
 	count_circle = new_count_circle
-	label.text = "Круги: " + str(count_circle)
-
-func _on_area_2d_area_entered(area: Area2D) -> void:
-	if area.is_in_group("line"):
-		set_circle(count_circle+1)
-
-#jjdjdjd
