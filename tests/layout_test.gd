@@ -41,6 +41,7 @@ func run():
 				assert(safe.distance_to(center)>75)
 	print("100 layouts: ",fruit_total," fruit, ",chest_total," chests")
 	arena.build.seen.thunder=true
+	arena.build.seen.ford=true
 	for tick in 5800:
 		await physics_frame
 		if arena.choosing:

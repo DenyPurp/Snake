@@ -19,7 +19,7 @@ func _ready():
 	layer = 9
 	UI.shade(self)
 	var frame := UI.panel(self,Rect2(71,44,498,232),UI.GOLD)
-	title = UI.label(frame,"Сундук храма",0,10,498,21,UI.GOLD,true)
+	title = UI.label(frame,"Узел Умбры",0,10,498,21,UI.GOLD,true)
 	var window := Control.new()
 	window.clip_contents = true
 	window.position = Vector2(17,48)

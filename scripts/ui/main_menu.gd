@@ -11,9 +11,8 @@ var profile := preload("res://scripts/progression.gd").new()
 var sheet: Panel
 var capture = -1
 var tab=0
-var base_button: Button
 const KEYS=[KEY_A,KEY_D,KEY_1,KEY_2,KEY_3,KEY_4,KEY_5,KEY_6,KEY_E]
-const ACTIONS=["Влево","Вправо","Умение 1","Умение 2","Умение 3","Умение 4","Умение 5","Умение 6","В храм"]
+const ACTIONS=["Влево","Вправо","Поворот","Умение 2","Умение 3","Умение 4","Умение 5","Умение 6","Действие"]
 
 func _ready():
 	add_child(sparks)
@@ -23,7 +22,6 @@ func _ready():
 	buttons.size.x = 214
 	buttons.add_theme_constant_override("separation",6)
 	var play=UI.button(buttons,"Начать забег",func(): get_tree().change_scene_to_file("res://scenes/mire.tscn"),true)
-	base_button=UI.button(buttons,"",func(): _codex(2))
 	UI.button(buttons,"Настройки",_settings)
 	UI.button(buttons,"Кодекс",_codex.bind(0))
 	UI.button(buttons,"Выход",func(): get_tree().quit())
@@ -33,8 +31,15 @@ func _ready():
 	_close()
 	play.grab_focus()
 
+func _base_mode():
+	if profile.story and not profile.seen.has("hut"):
+		_codex(2,"step")
+		return
+	profile.dash=not profile.dash
+	profile.save()
+	_settings()
+
 func _close():
-	base_button.text="Старт  ·  "+profile.SKILLS[profile.base][0]
 	help.hide()
 	buttons.show()
 	buttons.get_child(0).grab_focus()
@@ -93,6 +98,9 @@ func _settings():
 		profile.save()
 		_settings())
 	for i in KEYS.size():
+		if i==2:
+			_btn("Рывок  ·  0,5 с" if profile.dash else "Поворот  ·  0,5 с",398,96,179,_base_mode)
+			continue
 		var title=ACTIONS[i]+"    "+OS.get_keycode_string(_key(i))
 		_btn("Нажми клавишу" if capture==i else title,22+i%3*188,96+int(i/3)*43,179,_listen.bind(i),capture==i)
 	UI.label(sheet,"Tab — снаряжение     ·     Esc — пауза     ·     ← / → — смена дороги",0,232,604,12,UI.MUTED)
@@ -102,10 +110,10 @@ func _listen(i):
 	_settings()
 
 func _codex(which,id=""):
-	tab=which
+	tab=which if profile.story else maxi(1,which)
 	_open()
-	for i in 3:
-		_btn(["Записки","Предметы","Способности"][i],21+189*i,13,181,_codex.bind(i),tab==i)
+	for i in range(0 if profile.story else 1,3):
+		_btn(["Записки","Предметы","Способности"][i],21+189*i if profile.story else 21+282*(i-1),13,181 if profile.story else 274,_codex.bind(i),tab==i)
 	var data=[profile.NOTES,profile.ITEMS,profile.SKILLS][tab]
 	if id=="": id=data.keys()[0]
 	var i=0
@@ -121,20 +129,15 @@ func _codex(which,id=""):
 	UI.label(sheet,title,278,78,300,18,GOLD,true)
 	var desc=data[id][1]
 	if not known:
-		desc={"blood":"Найди записку Смотрителя.","salt":"Собери пять гранатов.","bounty":"???","wall":"???"}.get(id,["Найди в пути.","Получи из сундука.","Выбери при повышении уровня."][tab])
+		desc={"blood":"Найди записку Собирательницы.","salt":"Собери пять плодов.","bounty":"???","wall":"???"}.get(id,["Найди в пути.","Получи из Узла Умбры.","Выбери при повышении уровня."][tab])
+		if not profile.story and tab==2: desc="Выбери при повышении уровня."
 	elif tab==1:
 		desc+="\n"+data[id][2]+"   ·   До 3 копий\n\n"+data[id][3]
 	elif tab==2:
-		desc+="\nПерезарядка   ·   %d с"%data[id][2]
-		_btn("Выбрано для старта" if id==profile.base else "Сделать базовой",242,210,310,_select.bind(id),true)
-	var body=UI.label(sheet,desc,212,121,361,14,UI.PAPER)
-	body.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+		desc+="\nПерезарядка   ·   %s с"%str(data[id][2]).replace(".",",")
+	if id=="step" and profile.story: desc+="\nПрочти журнал лодочника, чтобы менять поворот на быстрый рывок в настройках."
+	UI.paragraph(sheet,desc,Rect2(212,109,361,136),14)
 	UI.label(sheet,"Кодекс    ·    %d / %d"%[data.keys().filter(func(k): return profile.seen.has(k)).size(),data.size()],10,266,180,13,UI.JADE)
-
-func _select(id):
-	profile.base=id
-	profile.save()
-	_close()
 
 func _process(delta):
 	clock += delta

@@ -35,28 +35,25 @@ func run():
 	assert(not b.available("salt"))
 	for i in 7: arena.player.grow()
 	await process_frame
-	assert(arena.gate and b.available("salt"))
-	arena.cast("step")
-	assert(arena.turn_rate()>1 and b.cooldown.step>0)
-	arena._tick(5.0)
-	assert(not arena.effect("step"))
-	for id in ["ward","clock","magnet","faith","speed"]:
+	assert(not arena.gate and b.available("salt") and b.level==2 and arena.player.segments.size()==3)
+	for id in ["ward","blood","magnet","faith","speed"]:
 		assert(b.equip(id))
-	assert(not b.equip("ember","step"))
-	arena._gain(50)
+	assert(not b.equip("bounty","step"))
+	arena._gain(110)
 	await process_frame
 	await process_frame
-	var choice=arena.get_child(-1)
-	assert(paused and choice.options.has("ember"))
+	var choice=arena.get_children().filter(func(node): return node.has_method("choose"))[0]
+	assert(paused and choice.options.size()==3)
 	await shot("levelup")
-	choice.choose(choice.options.find("ember"))
-	choice.choose(1)
-	assert(not paused and b.skills.size()==6 and b.rank("ember"))
-	arena.progress=8.45*TAU/arena.SECTORS
-	arena.cast("ember")
-	assert(arena.shortcut)
-	for i in 540: arena._advance(1.0/60)
-	assert(not arena.shortcut)
+	choice.choose(0)
+	if not choice.resolved:
+		# Preserve blood and ward for the explicit replacement and damage checks below.
+		choice.choose(4)
+	assert(not paused and b.skills.size()==6 and b.rank("step")==1)
+	assert(b.equip("bounty","blood"))
+	arena.turn_lock=0.5
+	arena.cast("bounty")
+	assert(b.luck()==5 and arena.turn_lock==0.5)
 	for id in b.ITEMS:
 		for i in 4: arena._award(id)
 		assert(b.count(id)==3)
@@ -72,31 +69,7 @@ func run():
 	await process_frame
 	await shot("loadout")
 	arena.relic_bar._toggle()
-	arena._next_location()
-	await scene_changed
-	await process_frame
-	assert(current_scene.temple and current_scene.outer()==3)
-	assert(current_scene.player.segments.size()==10 and current_scene.build==b)
-	current_scene._entrance(current_scene.INTRO_TIME)
-	for j in 10: await physics_frame
-	await shot("temple")
-	arena=current_scene
-	arena.progress=8.45*TAU/arena.SECTORS
-	b.cooldown["ember"]=0
-	arena.cast("ember")
-	assert(arena.shortcut)
-	for j in 340:
-		await physics_frame
-		if paused: break
-	assert(paused and b.seen.has("wall"))
-	await shot("wall_note")
-	arena.note_panel.queue_free()
-	arena.finish_encounter()
-	for j in 330:
-		await physics_frame
-		if not arena.shortcut: break
-	assert(not arena.shortcut and not arena._notes().has("wall"))
 	var fresh=preload("res://scripts/progression.gd").new()
-	assert(fresh.items.is_empty() and fresh.skills.size()==1 and fresh.seen.has("ember") and fresh.seen.has("wall"))
-	print("PASS menu, settings, codex, cooldown, skill swap, item limits, shield, secret path, temple, reset")
+	assert(fresh.items.is_empty() and fresh.skills.size()==1 and fresh.seen.has("bounty"))
+	print("PASS menu, settings, codex, cooldown, skill swap, item limits, shield, reset")
 	quit()

@@ -84,6 +84,8 @@ static func modal(parent: Node, run: Node, paused: bool, action: Callable, leave
 	shade(parent)
 	var card := panel(parent,Rect2(161,23,318,274),Color("ad9259"))
 	var banner := "Х Р А М   З М Е Я" if paused else "И Т О Г И   З А Б Е Г А"
+	if paused and run.get("Path")!=null and not run.build.story:
+		banner="Болото %d   ·   Угроза %d%%   ·   %d"%[run.region,roundi(run.threat()*100),run.Path.map_seed]
 	if not paused and run.score > run.previous_best:
 		banner = "Н О В Ы Й   Р Е К О Р Д"
 	label(card,banner,0,15,318,11,JADE)
@@ -92,6 +94,9 @@ static func modal(parent: Node, run: Node, paused: bool, action: Callable, leave
 	var stats := panel(card,Rect2(17,103,284,60))
 	var names := ["Кругов","Очки","Рекорд"]
 	var values := [run.player.count_circle,run.score,maxi(run.score,run.previous_best)]
+	if run.has_method("run_time") and not run.build.story:
+		names[0]="Время"
+		values[0]=run.run_time()
 	for i in 3:
 		label(stats,names[i],i*94,6,94,11,MUTED)
 		label(stats,str(values[i]),i*94,22,94,20,GOLD if i==1 else PAPER)
@@ -127,3 +132,18 @@ static func icon(parent: Node, id: String, center: Vector2, factor := 1.0) -> Sp
 
 static func shield_icon(canvas: CanvasItem, pos: Vector2):
 	canvas.draw_texture_rect_region(ICON_ATLAS,Rect2(pos-Vector2(12,12),Vector2(24,24)),region("shield"))
+
+# Set wrapping before the text can expand the label's minimum width.
+static func paragraph(parent: Node, caption: String, area: Rect2, px: int):
+	var scroll=ScrollContainer.new()
+	scroll.name="ReadingArea"
+	scroll.position=area.position
+	scroll.size=area.size
+	scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
+	parent.add_child(scroll)
+	var body=label(scroll,"",0,0,int(area.size.x),px,PAPER)
+	body.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	body.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	body.size_flags_vertical=Control.SIZE_SHRINK_CENTER
+	body.text=caption
+	return body

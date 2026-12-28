@@ -1,0 +1,101 @@
+<!doctype html><html lang=ru><meta charset=utf-8><meta name=viewport content="width=device-width, initial-scale=1"><title>Umbra • Болота забытья</title>
+<style>*{box-sizing:border-box}body{background:#0b1016;color:#bdbbae;font:16px system-ui;margin:0}main{width:min(1200px,96%);margin:2vh auto}header,nav,footer{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}h1{font:normal 30px Georgia;margin:8px 0 15px;color:#e3ddd1}small{color:#798a92;letter-spacing:4px}canvas{width:100%;image-rendering:pixelated;display:block;border:2px solid #32534a}button{background:#141f25;color:#bdbbae;border:1px solid #32534a;font:inherit;padding:9px 14px;cursor:pointer}button:hover,.on{background:#32534a;color:#e3ddd1}footer{margin-top:12px}#msg{color:#a29f7e}p{font-size:14px;color:#879ea3}b{color:#bdbbae}</style>
+<main><header><div><small>U M B R A　 /　ЭСКИЗ 01</small><h1>Болота забытья</h1></div><nav><button onclick="mode(0)">Кольцо</button><button onclick="mode(1)">На дороге</button><button onclick="mode(2)">Подтронье</button></nav></header>
+<canvas width=600 height=330></canvas><footer><nav><button onclick="shift(-1)">A　←</button><button onclick="shift(1)">→　D</button><button onclick="pause()">Пауза</button></nav><span id=msg></span></footer>
+<p><b>1–3</b>　Вид　　<b>A / D</b>　Смена дороги　　<b>Пробел</b>　Пауза　　<b>E</b>　У трона</p>
+<p>Макет для проверки маршрута. Трон уже свободен. Метки на обзорной схеме видны только здесь. Урон и сбор наград отключены.</p></main>
+<script>
+let c=document.querySelector('canvas'),ctx=c.getContext('2d'),g,seed=889,pi=Math.PI,T=2*pi,S=Math.sin,C=Math.cos,R=()=> (seed=seed*16807%2147483647)/2147483647,I=n=>Math.floor(R()*n),P='0b1016 141f25 1f2d36 323b42 32534a 3b6d62 5f7b53 73804b 393939 4f493b 696353 78735d a6884a bdbbae 798a92 245273 612638 83473d bb7f57 46332c 563226 595c55 4b4e4f 879ea3'.split(' ').map(x=>'#'+x)
+function surface(w,h){let a=document.createElement('canvas');a.width=w;a.height=h;g=a.getContext('2d');return a}
+function box(x,y,w,h,k){g.fillStyle=P[k];g.fillRect(Math.round(x),Math.round(y),w,h)}
+function oval(x,y,w,h,k){for(let j=-h;j<=h;j++){let r=Math.floor(w*Math.sqrt(1-(j/(h+.3))**2));box(x-r,y+j,2*r+1,1,k)}}
+function line(x,y,u,v,k,w=1){let l=Math.ceil(Math.hypot(u-x,v-y));for(let i=0;i<=l;i++)box(x+(u-x)*i/(l||1),y+(v-y)*i/(l||1),w,w,k)}
+function tree(x,y){
+oval(x,y,22,6,0)
+for(let i=-2;i<=2;i++){let u=x+i*10,v=y+I(11)-5;line(x,y-14,u,v,0,4);line(x,y-14,u,v,9)}
+for(let i=0;i<7;i++){let u=x+I(46)-24,v=y-I(33)-22;line(x,y-16,u,v,1,3);line(u,v,u+I(24)-12,v-13,1,2);line(u,v,u,v+I(22),4)}
+for(let j=0;j<44;j++){let u=x+Math.floor(S(j*.12)*3);box(u-5,y-j,10,1,0);box(u-4,y-j,3,1,8);box(u-3,y-j,1,1,9)}
+if(R()<.7)for(let i=0;i<28;i++){let u=x+I(48)-23,v=y-40+I(24)-12;oval(u,v,11,7,1);oval(u,v-3,10,5,4);for(let n=0;n<6;n++)box(u+I(15)-7,v-I(6),4,2,n?5:6)}}
+let map=surface(1800,990);box(0,0,1800,990,2)
+for(let i=0;i<17000;i++)oval(I(1800),I(990),I(20),I(2),[1,2,3][I(3)])
+for(let i=0;i<950;i++){let x=I(1800),y=I(990);if(Math.hypot((x-900)*.65,y-495)<210)continue
+oval(x,y,38,16,1); for(let j=0;j<16;j++){let u=x+I(65)-32,v=y+I(24)-12;oval(u,v,10,5,4);for(let a=0;a<6;a++)line(u,v,u+I(11)-5,v-I(11),a==1?6:5)}if(R()<.57)tree(x,y)}
+for(let i=0;i<450;i++){let x=I(1800),y=I(990);oval(x,y,6,3,1);oval(x,y-1,5,2,5);box(x-3,y-3,4,1,6)}
+function path(t){return [900+668*S(t)+48*S(4*t+.3),495+345*C(t)+48*S(3*t-.6)-22*C(5*t)]}
+function at(t,d=0){let [x,y]=path(t),[u,v]=path(t+.001),a=Math.atan2(v-y,u-x);return [x-d*S(a),y+d*C(a),a]}
+function stamp(x,y,a,u,v,k,w=1){box(x+C(a)*u-S(a)*v,y+S(a)*u+C(a)*v,w,w,k)}
+let route=[],len=0,prev=path(0)
+for(let j=0;j<7000;j++){let t=T*j/7000,[x,y,a]=at(t);len+=Math.hypot(x-prev[0],y-prev[1]);prev=[x,y];route.push(len);if(j%2==0){oval(x,y,58,58,1);if(j%12==0)for(let sign of [-1,1]){let [u,v]=at(t,sign*(58+I(8)));oval(u,v,7,6,4);for(let i=0;i<7;i++)line(u,v,u+I(12)-6,v-I(12),i==0?7:6)}}}
+for(let l of [-1,0,1]){for(let j=0;j<7000;j++){
+let t=j*T/7000,[x,y,a]=at(t,l*36),s=route[j],deck=S(t*5+.9)>.28
+for(let d=-17;d<=17;d++){
+let k=deck?([8,19,10,10,10,10,10,10,10,10,9,11][Math.floor(s+l*5)%12]):(I(9)?9:10)
+if(Math.abs(d)>14)k=Math.abs(d)==15?11:8
+if(deck&&Math.abs(d)==12&&Math.floor(s+l*5)%12==6)k=0
+stamp(x,y,a,0,d,k,2)
+}}
+for(let i=0;i<720;i++){let t=R()*T,[x,y,a]=at(t,l*36+(I(2)?16:-16));oval(x,y,3,2,4);box(x-1,y-2,3,1,6)}
+}
+function shrine(t,d){let [x,y]=at(t,d);oval(x,y,34,14,0);for(let j=-3;j<=3;j++){line(x+6*j,y,x+10*j,y-35+Math.abs(j)*6,19,5);line(x+6*j,y,x+10*j,y-35+Math.abs(j)*6,10,2)}
+for(let i=0;i<3;i++){box(x-24+i*3,y-i*5,48-i*6,5,8);box(x-24+i*3,y-i*5,48-i*6,1,11)}
+for(let j of [-1,1]){box(x+j*21,y-20,2,19,10);oval(x+j*21,y-21,2,3,12)}}
+shrine(.39,82);shrine(3.42,-75)
+let snake=new Image();snake.src="data:image/png;base64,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"
+
+let view=0,dist=0,time=0,lane=0,from=0,start=-3,wet=-100,stop=false,n=2,maze=0,choices=[],trail=[],cross=0
+function mode(v){view=v;document.querySelectorAll('button').forEach((b,i)=>b.classList.toggle('on',i===v));maze=-215;choices=[];trail=[];lane=from=0;start=time-3}
+function shift(d){if(stop||view==2&&((maze+160+440)%440>=135&&(maze+160+440)%440<430)||time-start<1.28||Math.abs(lane+d)>1||time-wet>=3&&time-wet<33&&lane+d==1&&view!=2)return;from=lane;lane+=d;start=time}
+function grow(){trail=[];n=n==2?6:n==6?10:2}
+function water(){wet=time-wet<33?-100:time}
+function pause(){stop=!stop;document.querySelectorAll('button')[5].text=stop?'Дальше':'Пауза'}
+function angle(s){let a=0,b=6999;s=(s+len)%len;while(a<b){let m=(a+b)>>1;if(route[m]<s)a=m+1;else b=m}return a*T/7000}
+function text(s,x,y,k=13){g.fillStyle=P[k];g.font='bold 11px Arial';g.fillText(s,x,y)}
+function tag(s,x,y){let w=s.length*7+14;box(x,y-13,w,19,0);box(x,y-13,2,19,12);text(s,x+7,y)}
+function mob(x,y,k){
+if(k==0){oval(x,y,7,8,0);oval(x,y,6,6,16);oval(x,y-2,5,4,17);box(x-3,y-4,2,2,18);line(x,y-6,x+4,y-10,7,2)}
+if(k==1){oval(x,y,12,8,0);oval(x,y-2,10,6,4);for(let j of [-7,6]){oval(x+j,y-6,5,4,6);oval(x+j,y-7,3,2,7);box(x+j-1,y-9,2,2,13)}}
+if(k==2){oval(x,y,10,9,0);oval(x,y-1,8,7,10);oval(x,y-1,6,6,0);for(let j=0;j<7;j++)box(x+6*S(time+j),y-((time*18+j*6)%26),2,2,6)}
+if(k==3){oval(x,y,10,6,0);oval(x,y-2,8,5,17);for(let j of [-1,1]){oval(x+j*10,y-7,4,5,16);oval(x+j*10,y-8,3,3,18);box(x+j*3,y-4,2,2,13)}}
+if(k==4){for(let j=0;j<3;j++){oval(x,y,10-j*3,10-j*3,[0,15,14][j])}box(x-1,y-5,2,10,13)}}
+function pose(x,y,a){trail.unshift([x,y,a]);if(trail.length>550)trail.pop()
+let parts=[[x,y,a]],p=parts[0];for(let q of trail){if(Math.hypot(p[0]-q[0],p[1]-q[1])>=9){parts.push(q);p=q}if(parts.length>n)break}
+for(let j=parts.length-1;j>=0;j--){let [u,v,b]=parts[j];g.save();g.translate(u,v);g.rotate(b);if(snake.naturalWidth)j?g.drawImage(snake,j==n?33:61,4,23,15,-9,-6,18,12):g.drawImage(snake,0,0,31,23,-12,-9,25,18);g.restore()}}
+function road(t,l,dt){
+let [x,y,a]=at(t,l*36),z=view==0?1/3:1.55-n*.075
+g.save()
+if(view){let [cx,cy]=at(t);g.translate(300-C(a)*28,165-S(a)*28);g.scale(z,z);g.translate(-cx,-cy)}else g.scale(z,z)
+g.drawImage(map,0,0)
+let f=time-wet
+if(f<33){for(let j=0;j<7000;j+=10){let [u,v]=at(T*j/7000,36);oval(u,v,16,16,f<3?10:15);box(u-6,v,12,1,14)}}
+for(let i=0;i<78;i++){let [u,v]=at((.08+i*T/78)%T,36*([0,1,-1,1,0,-1,-1][i%7]));if(f>=3&&f<33&&i%7==1)continue;if(view&&Math.hypot(u-x,v-y)<20)continue;mob(u,v,i%6<3?0:i%6-2)}
+if(view)pose(x,y,a);else{oval(x,y,18,18,0);oval(x,y,13,13,13)}
+g.restore()
+if(!view){tag('ТРОН ЖАБЫ',395,301);tag('РУЧЕЙ',87,118);tag('ОЗЕРО',273,165);tag('СОБИРАТЕЛЬНИЦА',354,57);tag('СТАРТ',246,283)}
+else{for(let j=0;j<44;j++){let v=Math.max(0,42-n*4-j);if(!v)break;g.globalAlpha=.6-j*.012;box(0,j*2,600,2,2);box(0,328-j*2,600,2,2)}g.globalAlpha=1;if(Math.abs(t-.39)<.13)tag('E   Подтронье',245,68)}
+}
+function fork(s,l){let q=(s+160)%440;return 165+l*(32+60*Math.max(0,Math.min(1,(q-155)/80,(430-q)/75)))}
+function underground(l){
+box(0,0,600,330,1)
+for(let i=0;i<130;i++){let x=(i*127+3600-maze)%640-20,y=(i*73)%330;oval(x,y,15,4,2);box(x,y,12,1,4)}
+for(let j of [-1,0,1])for(let x=0;x<600;x++){let s=x+maze-160,y=fork(s,j);box(x,y-15,1,31,0);box(x,y-13,1,27,time-wet<33&&j==0?15:9);if(Math.floor(s)%16==0)box(x,y-13,1,27,8)}
+for(let i=0;i<3;i++){let x=160+115+440*i-maze;if(x>0&&x<600){for(let j of [-1,0,1]){let y=fork(115+440*i,j);mob(x,y,(i+j+3)%3?0:4)}}}
+let j=choices[Math.floor((maze+160)/440)]
+pose(160,fork(maze,j??l),Math.atan((fork(maze+1,j??l)-fork(maze-1,j??l))/2))
+tag('ПОДТРОНЬЕ   /   '+(time-wet<33?'ВОДА':'СУХО'),13,24)
+tag(j==null?'Выбери полосу до развилки':'Ветка выбрана',345,24)
+}
+let last=0
+function frame(ms){
+let dt=stop?0:Math.min(.04,(ms-last)/1000);last=ms;time+=dt
+let q=Math.min(1,(time-start)/.28),l=from+(lane-from)*q*q*(3-2*q)
+if(view!=2)dist+=dt*(view?65:34)
+else{maze+=dt*68;let i=Math.floor((maze+160)/440);if(maze>=0&&(maze+160)%440>=155&&choices[i]==null)choices[i]=lane;if(maze>1155)mode(1)}
+let t=angle(dist);g=ctx;g.imageSmoothingEnabled=false;box(0,0,600,330,0)
+if(view==2)underground(l);else road(t,l,dt)
+if(view===1&&time-wet<3)tag('Внешняя дорога уйдёт под воду через '+Math.ceil(3-time+wet)+' с',163,24)
+if(view){let left=Math.max(0,start+1.28-time);box(248,293,104,28,0);box(252,314,Math.round(96*(1-Math.min(1,left))),3,5);text(left?('Поворот   '+Math.min(1,left).toFixed(1)+' с'):'A   Поворот   D',261,308);if(view==1)tag(n+' сегм.',12,24)}
+let f=time-wet;document.getElementById('msg').textContent=f<3?'Вода поднимается…':f<33?'Паводок · '+Math.ceil(33-f)+' с':['Схема маршрута','Три дороги · '+n+' сегм.','Три развилки · автовозврат'][view]
+requestAnimationFrame(frame)}
+document.onkeydown=e=>{if(e.repeat)return;let k=e.code;if(k=='Space')e.preventDefault();({Digit1:()=>mode(0),Digit2:()=>mode(1),Digit3:()=>mode(2),KeyA:()=>shift(-1),KeyD:()=>shift(1),Space:pause,KeyE:()=>{if(view==1&&Math.abs(angle(dist)-.39)<.13)mode(2)}}[k]||(()=>{}))()}
+mode(Number(location.hash.slice(1))||0);requestAnimationFrame(frame)
+</script></html>

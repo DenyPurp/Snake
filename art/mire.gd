@@ -21,7 +21,6 @@ func branch(a: Vector2,b: Vector2,w,c):
 func roll(n):
 	return randi_range(-n,n)
 
-
 func tuft(x,y):
 	for j in 9:
 		var p = Vector2(x+roll(5),y+roll(2))
@@ -66,7 +65,6 @@ func tree(x,y):
 			branch(p,p+Vector2(0,20+roll(15)),1,5)
 	crown(tip.x,tip.y-8,34)
 
-
 const O = Vector2(2048,2048)
 func shrine(p):
 	for k in [-1,0,1]:
@@ -90,6 +88,7 @@ func shrine(p):
 		for j in 6:
 			tuft(x+roll(13),y+roll(4))
 
+const Path = preload("res://scripts/swamp_path.gd")
 func world():
 	im = Image.create(4096,4096,false,Image.FORMAT_RGB8)
 	im.fill(colors[1])
@@ -102,84 +101,204 @@ func world():
 			oval(x,y-1,5,2,6)
 			oval(x-2,y-2,2,0,7)
 			if i%21==0: oval(x,y-3,1,1,11)
+	var inlet_area=Rect2i(1490,3030,524,320)
+	var open_water=im.get_region(inlet_area)
 	for i in 1950:
 		var x = 2048+roll(1900)
 		var y = 2048+roll(1900)
-		if Vector2(x,y).distance_to(O)<125: continue
+		if Vector2(x,y).distance_to(O)<840: continue
 		oval(x,y,46,19,1)
 		for j in 17:
 			var u = x+roll(38)
 			var v = y+roll(14)
 			oval(u,v,14,7,5)
 			tuft(u,v)
-		if i%2==0: tree(x,y)
-	for i in 26:
-		var a = (i+0.21)*TAU/26
-		shrine(O+Vector2.from_angle(a)*(1450+(137 if i%2 else -145)))
-	for i in 1600:
-		var a = i*TAU/1600
-		for side in [-1,1]:
-			var p = O+Vector2.from_angle(a)*(1450+side*(92+roll(6)))
-			oval(p.x,p.y,11,11,5)
-			tuft(p.x,p.y)
-	for y in range(-1536,1537):
-		for x in range(-1536,1537):
-			var d = sqrt(x*x+y*y)-1450
-			if abs(d)>81: continue
-			var edge = abs(fposmod(d+27,54)-27)
-			var a = atan2(y,x)
-			var stagger = floori((d+81)/54)
-			var u = fposmod(a*1450+stagger*13,TAU*1450/332)
-			var v = fposmod(d+27,54)
-			var c = 9
-			if u<2 or edge>24: c = 4
-			elif u<3 or v<5: c = 10
-			elif v>47: c = 4
-			if edge>26: c = 1
-			dot(x+2048,y+2048,c)
-	for i in 4200:
-		var p = O+Vector2.from_angle(randf()*TAU)*(1450+roll(80))
-		oval(p.x,p.y,randi_range(1,4),1,[4,10,9][i%3])
-	for i in 175:
-		var p = O+Vector2.from_angle(randf()*TAU)*(1450+roll(76))
-		for j in 12:
-			p += Vector2(roll(2),1)
-			dot(p.x,p.y,4)
-			dot(p.x+1,p.y,10)
-	for i in 720:
-		var p = O+Vector2.from_angle(randf()*TAU)*(1450+[-81,-27,27,81][i%4]+roll(2))
-		oval(p.x,p.y,5,2,5)
-		oval(p.x,p.y-1,3,1,7)
-		if i%4==0 or i%4==3: tuft(p.x,p.y)
-	for i in 110:
-		var axis = Vector2.from_angle(randf()*TAU)
-		var s = 1 if i%2 else -1
-		var base = O+axis*(1450+94*s)
-		for j in 23:
-			var q = base+Vector2(roll(16),roll(16))
-			oval(q.x,q.y,6,3,5)
-			oval(q.x,q.y-2,4,2,6)
-			oval(q.x-1,q.y-3,2,1,7)
-		for j in 3:
-			var m = base-axis*s*12+axis.orthogonal()*roll(18)
-			var end = m-axis*s*(11+roll(8))+axis.orthogonal()*roll(18)
-			for c in [0,4,10]:
-				branch(base,m,5 if c!=10 else 1,c)
-				branch(m,end,3 if c!=10 else 1,c)
-				base.y -= 1
-				m.y -= 1
+		if i%5==0: tree(x,y)
+		elif i%3==0:
+			branch(Vector2(x,y),Vector2(x+roll(9),y-44),5,0)
+			branch(Vector2(x,y-15),Vector2(x+roll(24),y-31),2,4)
+	var routes=[0,1,2,3] if alternate else [0,1,2,3,6,7]
+	if braided: routes.append_array([12,13])
+	for route in routes: banks(route)
+	# Restore open water between the reeds before drawing the shore and road.
+	for j in 121:
+		var u=j/120.0
+		var p=Vector2i(O+Path.inlet_point(u))
+		var radius=roundi(34+32*exp(-u*6)+4*sin(u*24))
+		for y in range(-radius,radius+1):
+			var w=roundi(sqrt(radius*radius-y*y))
+			var origin=p+Vector2i(-w,y)
+			im.blit_rect(open_water,Rect2i(origin-inlet_area.position,Vector2i(2*w+1,1)),origin)
+	var offsets=PackedByteArray()
+	offsets.resize(im.get_width()*im.get_height())
+	offsets.fill(255)
+	for route in routes: trace_road(route,offsets)
+	# Finish the continuous dividers of the main carriageway in the same
+	# distance field, before any pixels, reeds or stones are painted.
+	for pair in [[Path.SOUTH,0],[Path.REEDS,2],[Path.REEDS,3],[Path.NORTH,2],[Path.ISLAND,0],[Path.ISLAND,1]]:
+		through_lane(pair[0],pair[1],offsets)
+	if braided:
+		for r in [6,7]: through_lane(Path.CUT,r,offsets)
+	paint_roads(offsets)
+
+	for route in routes: details(route,offsets)
+	junction(Path.SOUTH,0,1,1,310)
+	if not alternate:	junction(Path.REEDS,0,2,1,315)
+	if not alternate:	junction(Path.REEDS,1,3,1,315)
+	junction(2.61,2,3,-1,310)
+	junction(Path.NORTH,2,3,1,345)
+	if not alternate:	junction(Path.JOIN,0,2,-1,300)
+	if not alternate:	junction(Path.JOIN,1,3,-1,300)
+	for coast in [0,1]:
+		if alternate: continue
+		junction(Path.ISLAND,coast,coast+Path.BANKS,1,340)
+		junction(Path.DELTA,coast,coast+Path.BANKS,-1,360)
+		if braided:
+			junction(Path.CUT,coast+6,coast+12,1,230)
+			junction(Path.RETURN,coast,coast+12,-1,230)
+	junction(0,0,1,-1,390)
 	for i in 12:
 		oval(2048,2048,84-i*5,64-i*4,[1,3,2,1][i%4])
 	oval(2048,2048,31,24,0)
-	im.save_png("res://sprites/mire.png")
+	im.save_png("res://sprites/mire_braid.png" if braided else "res://sprites/mire_short.png" if alternate else "res://sprites/mire.png")
+
+var braided="--braid" in OS.get_cmdline_user_args()
+var alternate="--alternate" in OS.get_cmdline_user_args()
+
+func included(t,r):
+	if alternate and r<2 and t>=Path.REEDS and t<Path.JOIN: return false
+	return Path.unique_stretch(t,r)
+
+func banks(route):
+	for i in 2050:
+		var a = i*TAU/2050
+		if not included(a,route): continue
+		for side in [-1,1]:
+			var p = O+Path.point(a,1+side*(92+roll(6))/54.0,route)
+			oval(p.x,p.y,11,11,5)
+			tuft(p.x,p.y)
+			if i%160==0:
+				branch(p,p+Vector2(4,-32),4,0)
+				for k in 2:
+					oval(p.x+2,p.y-22+k*6,12,2,4)
+					oval(p.x+1,p.y-23+k*6,10,1,10)
+	for i in 300:
+		var b=O+Path.point(randf()*TAU,1+(1 if i%2 else -1)*randf_range(2.15,3.8),route)
+		for k in 5:
+			var x=b.x+roll(21)
+			var y=b.y+roll(11)
+			var r=randi_range(5,11)
+			oval(x,y+2,r+2,int(r/2),0)
+			oval(x,y,r,int(r/2),5)
+			oval(x-1,y-1,r-2,int(r/3),6 if k%2 else 7)
+			oval(x-r/3,y-r/3,2,0,8)
+			branch(Vector2(x+r,y-2),Vector2(x,y),2,1)
+			if k==0 and i%3==0:
+				for side in [-1,1]:
+					branch(Vector2(x,y),Vector2(x+side*5,y-5),2,14)
+				oval(x,y-3,1,3,15)
+				oval(x,y-1,2,1,11)
+
+# The nearest centreline owns each pixel, even where two branches overlap.
+# Offsets are measured in half pixels from the middle of the three lanes.
+func trace_road(route:int,offsets:PackedByteArray):
+	var t=0.0
+	while t<TAU:
+		var tangent=Path.tangent(t,route)
+		var step=0.38/maxf(1.0,tangent.length())
+		if included(t,route):
+			var p=O+Path.center(t,route)
+			var n=tangent.normalized().orthogonal()
+			for i in range(-164,165):
+				var q=(p+n*(0.5*i)).round()
+				var index=int(q.y)*4096+int(q.x)
+				var d=roundi(2.0*absf((q-p).dot(n)))
+				if d<offsets[index]: offsets[index]=d
+		t+=step
+
+func through_lane(t,r,offsets):
+	var length=0.0
+	while length<390:
+		var p=O+Path.center(t,r)
+		var v=Path.tangent(t,r)
+		var n=v.normalized().orthogonal()
+		for i in range(-162,163):
+			var q=(p+n*(0.5*i)).round()
+			offsets[int(q.y)*4096+int(q.x)]=mini(162,roundi(2.0*absf((q-p).dot(n))))
+		t+=0.4/v.length()
+		length+=0.4
+
+func paint_roads(offsets:PackedByteArray):
+	for i in offsets.size():
+		var d=offsets[i]
+		if d>162: continue
+		var rim=mini(absi(d-54),absi(d-162))
+		var color=4
+		if rim<7: color=1
+		elif rim<9: color=8
+		elif rim<19: color=5
+		elif randf()<0.019: color=9
+		im.set_pixel(i%4096,i>>12,colors[color])
+
+func bridges(route):
+	for lane in 3:
+		var length=0.0
+		var prev=Path.point(0,lane,route)
+		for i in 20000:
+			var a=i*TAU/20000
+			if not included(a,route): continue
+			var p=Path.point(a,lane,route)
+			var n=-Path.tangent(a,route).normalized().orthogonal()
+			length+=p.distance_to(prev)
+			prev=p
+			var plank=int(length+lane*5)%16
+			if not has_boards(a,route): continue
+			for d in range(-27,27):
+				var color=9
+				if plank<2: color=1
+				elif plank==2: color=10
+				elif plank==13: color=4
+				elif absi(d)==18 and plank==6: color=0
+				elif (plank+int(sin(d*0.22+length*0.018)*1.6))%6==0 and abs(d+int(length/16)%23-11)<11: color=4
+				if absi(d)>23: color=1
+				elif absi(d)==23: color=10
+				var q=O+p+n*d
+				im.fill_rect(Rect2i(int(q.x),int(q.y),2,2),colors[color])
+
+func details(route,offsets:PackedByteArray):
+	for i in 1450:
+		var a=randf()*TAU
+		if not included(a,route): continue
+		var p=O+Path.point(a,i%3+roll(17)/54.0,route)
+		var d=offsets[roundi(p.y)*4096+roundi(p.x)]
+		if mini(absi(d-54),absi(d-162))<20: continue
+		var n=Path.tangent(a,route).normalized()
+		for j in 3:
+			var v=p+Vector2(roll(4),roll(4))
+			var e=v+n*randi_range(3,10)
+			branch(v,e,2,1)
+			branch(v-Vector2(0,1),e,1,9 if j else 5)
+	for i in 2400:
+		var a=randf()*TAU
+		if not included(a,route): continue
+		var p=O+Path.point(a,1+([-81,-27,27,81][i%4]+roll(3))/54.0,route)
+		var d=offsets[roundi(p.y)*4096+roundi(p.x)]
+		if mini(absi(d-54),absi(d-162))>8: continue
+		oval(p.x,p.y,5,3,5)
+		oval(p.x,p.y-1,3,1,7)
+		if i%11==0: tuft(p.x,p.y)
 
 func _initialize():
 	for code in "141f25 1f2d36 323b42 3e4055 323230 32534a 3b6d62 5f7b53 73804b 4b4e4f 595c55 a6884a 83473d 612638 798a92 bdbbae".split(" "):
 		colors.append(Color(code))
 	seed(819)
+	if "--forest" in OS.get_cmdline_user_args():
+		forest()
+		quit()
+		return
 	if not "--sprites-only" in OS.get_cmdline_user_args():
 		world()
-	sprites()
+	if not alternate and not braided and not "--roads" in OS.get_cmdline_user_args(): sprites()
 	quit()
 
 func mirror_rows(x,y,rows):
@@ -280,3 +399,117 @@ func sprites():
 	".......00ddccccccdd00",
 	".........0000000000"])
 	im.save_png("res://sprites/mire_life.png")
+func forest():
+	im=Image.create(4096,4096,false,Image.FORMAT_RGB8)
+	im.fill(colors[0])
+	for j in 4700:
+		var p=O+Vector2(roll(1850),roll(1850))
+		if p.distance_to(O)<125: continue
+		oval(p.x,p.y,44,21,1)
+		tree(p.x,p.y)
+	for i in 1800:
+		var t=i*TAU/1800
+		for side in [-1,1]:
+			var p=O+Vector2.from_angle(t)*(1450+side*(149+roll(16)))
+			tree(p.x,p.y)
+	for i in 3:
+		var a=Vector2.from_angle(i*2.4)
+		branch(O+a*186,O,8,11)
+	for y in range(-1590,1591):
+		for x in range(-1590,1591):
+			var d=sqrt(x*x+y*y)-1450.0
+			if abs(d)>135: continue
+			var edge=abs(fposmod(d+27,54)-27)
+			var col=4 if edge>20 else 9
+			if edge>23: col=1
+			elif edge>19: col=8
+			elif randf()<0.04: col=10
+			dot(x+2048,y+2048,col)
+	for i in 7400:
+		var t=randf()*TAU
+		var p=O+Vector2.from_angle(t)*(1450+27+randi_range(-3,2)*54+roll(4))
+		oval(p.x,p.y,4,2,4)
+		oval(p.x,p.y-2,3,1,11 if i%7==0 else 8)
+	for i in 310:
+		var a=Vector2.from_angle(randf()*TAU)
+		var s=1 if i%2 else -1
+		var p=O+a*(1450+s*155)
+		for j in 4:
+			var end=p-a*s*(36+roll(18))+a.orthogonal()*roll(34)
+			branch(p,end,9,0)
+			branch(p-Vector2(0,2),end,6,4)
+			branch(p-Vector2(0,4),end,2,11 if i%4==0 else 10)
+		if i%13==0: shrine(p)
+	im.save_png("res://sprites/dusk.png")
+
+# Local bounds for the reeds, mooring posts and island marker only.
+func junction(at,a,b,sign_t,extent):
+	var origin=(O+Path.center(at,a)).round()
+	var field={}
+	var post_list=[]
+	for route in [a,b]:
+		for direction in [-1,1]:
+			if direction<0 and route==b: continue
+			var t=at
+			var length=0.0
+			var limit=extent if direction>0 else 74
+			while length<=limit:
+				var p=O+Path.center(t,route)
+				var tangent=Path.tangent(t,route)
+				var axis=tangent.normalized().orthogonal()
+				for d in range(-174,175):
+					var v=axis*(d*0.5)
+					var xy=Vector2i((p+v).round())
+					var dist=absf(d*0.5)
+					if not field.has(xy) or dist<field[xy].x:
+						field[xy]=Vector2(dist,length*direction)
+				var inc=0.40/maxf(1,tangent.length())
+				t+=inc*sign_t*direction
+				length+=0.40
+	# Clusters of rushes grow on the water side of the junction.
+	for xy in field:
+		if field[xy].x<85 or randf()>0.047: continue
+		var p=Vector2(xy)
+		var outward=Vector2.ZERO
+		for delta in [Vector2i.LEFT,Vector2i.UP,Vector2i.RIGHT,Vector2i.DOWN]:
+			if not field.has(xy+delta*5): outward+=Vector2(delta)
+		if outward==Vector2.ZERO: continue
+		var foot=p+outward.normalized()*randi_range(3,14)
+		if field.has(Vector2i(foot)): continue
+		oval(foot.x,foot.y,7,3,1)
+		for j in 6:
+			var start=foot+Vector2(roll(6),roll(2))
+			var tip=start+Vector2(roll(6),-randi_range(4,13))
+			branch(start,tip,1,6 if j%3 else 7)
+			if j==1 and randf()<0.3:
+				oval(tip.x,tip.y,1,3,4)
+				dot(tip.x,tip.y-1,11)
+	# Mooring posts follow the shared silhouette, never a buried seam.
+	for xy in field:
+		var v=field[xy]
+		if v.x<83 or v.x>84 or posmod(int(v.y),62)!=24: continue
+		var p=Vector2(xy)
+		var crowded=false
+		for other in post_list:
+			if p.distance_squared_to(other)<28*28:
+				crowded=true
+				break
+		if crowded: continue
+		var axis=Vector2(1,0) if xy.x>origin.x else Vector2(-1,0)
+		var q=field.get(xy+Vector2i(axis*4),Vector2(100,0))
+		if q.x<85: continue
+		post_list.append(p)
+		oval(p.x,p.y,5,4,0)
+		oval(p.x,p.y-3,4,3,10)
+		oval(p.x,p.y-4,2,2,4)
+		dot(p.x,p.y-4,11)
+		tuft(p.x+axis.x*6,p.y)
+
+func has_boards(t,route):
+	# A bridge occupies a complete straight, with earthen banks at both ends.
+	if t>0.08 and t<0.48: return true
+	if t>1.3 and t<1.59: return true
+	if t>4.51 and t<4.88: return route==6 and not braided
+	if t>4.64 and t<4.94: return route==1
+	if t>5.46 and t<5.72: return Path.ROUTES[route][2]>0
+	return Path.ROUTES[route][1] and t>3.18 and t<3.48 and route==2

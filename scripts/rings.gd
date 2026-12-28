@@ -18,7 +18,7 @@ var choosing := false
 var encounter: CanvasLayer
 var met_keeper := false
 const KEEPER_SECTION := 20
-var keeper_pos := _point((KEEPER_SECTION+0.5)*TAU/SECTORS,4+GAP)
+var keeper_pos := Vector2.ZERO
 var charges := 0
 var last_item := ""
 var item_timer := 0.0
@@ -27,6 +27,7 @@ var pace := 150.0
 var lane := 1
 var target := 1
 var pending := 0
+var turn_lock := 0.0
 var slide := 0.0
 var progress := 0.0
 var radius := RADIUS
@@ -49,7 +50,7 @@ func _point(turn: float, road: float) -> Vector2:
 
 func _ready():
 	temple = get_meta("location_index",1)==2
-	if temple: keeper_pos = _point((KEEPER_SECTION+0.5)*TAU/SECTORS,5+GAP)
+	keeper_pos = _point((KEEPER_SECTION+0.5)*TAU/SECTORS,(5 if temple else 4)+GAP)
 	_restore()
 	if temple: $Camera2D.zoom=Vector2.ONE*0.82
 	player.set_physics_process(false)
@@ -149,7 +150,11 @@ func _entrance(delta: float):
 		elapsed = INTRO_TIME
 	var t := elapsed/INTRO_TIME
 	# Match the tangent and forward speed at the start of the middle road.
-	var arc := Vector2.ZERO.bezier_interpolate(Vector2(0,136),Vector2(-INTRO_TIME*player.speed/3.0,RADIUS),Vector2(0,RADIUS),t)
+	var end = _point(0,1)
+	var tangent = (_point(0.001,1)-end).normalized()
+	var arc := Vector2.ZERO.bezier_interpolate(Vector2(0,136),end-tangent*INTRO_TIME*player.speed/3.0,end,t)
+	if tangent.y < -0.95:
+		arc=Vector2.ZERO.bezier_interpolate(Vector2(-555,430),end+Vector2(-178,530),end,t)
 	arc.x += 20.0*sin(5.0*PI*t)*pow(sin(PI*t),2)
 	player.rotation = (arc-player.position).angle()
 	player.position = arc
@@ -157,7 +162,7 @@ func _entrance(delta: float):
 	player.update_segments()
 	for i in player.segments.size():
 		player.segments[i].visible = arc.length()>18+i*player.segment_distance
-	$Camera2D.position = arc+Vector2(LOOK_AHEAD*smoothstep(0.56,1,t),35*sin(PI*t)*sin(PI*t))
+	$Camera2D.position = arc+tangent*(34 if tangent.y < -0.95 else LOOK_AHEAD)*smoothstep(0.56,1,t)+Vector2(0,35*sin(PI*t)*sin(PI*t))
 	ink.queue_redraw()
 	if elapsed>=INTRO_TIME:
 		intro = false
@@ -182,7 +187,7 @@ func _draw_entrance():
 	ink.draw_circle(Vector2.ZERO,10,Color("020105"))
 
 func _resize_body():
-	body_size = minf(1.5,1.0+0.05*(player.segments.size()-3))
+	body_size = minf(1.5,1.0+0.05*(player.segments.size()-2))
 	player.segment_distance = 13.0*body_size
 	player.get_node("Sprite2D").scale = Vector2.ONE*body_size
 	player.get_node("CollisionShape2D").scale = Vector2.ONE*0.5*body_size
@@ -202,9 +207,8 @@ func _collect():
 	build.save()
 	remaining = chain_time()
 	_check_gate()
-	score += 5*build.count("coin")
 	_status()
-	_gain(20 if effect("wisdom") else 10)
+	_gain(1 if gate else 10)
 
 func _input(event):
 	if intro:
@@ -218,16 +222,17 @@ func _input(event):
 		var key = event.physical_keycode if event.physical_keycode else event.keycode
 		if key==binding(0) or event.keycode==KEY_LEFT: _shift(-1)
 		elif key==binding(1) or event.keycode==KEY_RIGHT: _shift(1)
-		elif key==binding(8) and gate and not secret: _next_location()
+		elif key==binding(8): _interact()
 		else:
 			for i in build.skills.size():
 				if key==binding(i+2): cast(build.skills.keys()[i])
 
+func _interact():
+	pass
+
 func _shift(direction: int):
+	if turn_lock>0 or lane!=target: return
 	if shortcut or (secret and (section()<16.9 or section()>23.05)): return
-	if not secret and lane==target and lane==outer() and direction==1 and near_exit():
-		_enter_secret()
-		return
 	var lo = outer()+1 if secret else (-1 if temple else 0)
 	var hi = outer()+2 if secret else outer()
 	if lane!=target:
@@ -248,6 +253,7 @@ func _advance(delta: float):
 		radius = RADIUS+(lerpf(lane,target,smoothstep(0,1,slide))-1.0)*WIDTH
 		if slide>=1.0:
 			lane = target
+			turn_lock=build.SKILLS.step[2]
 			if pending:
 				var next := pending
 				pending = 0
@@ -276,6 +282,9 @@ func _follow():
 	$Camera2D.position = _point(progress,1+branch_view)+tangent*LOOK_AHEAD
 	$Camera2D.rotation = 0.0
 
+func _danger_scale():
+	return minf(player.count_circle*0.09,0.54)
+
 func _physics_process(delta):
 	if encounter or choosing or not player.is_alive:
 		return
@@ -284,7 +293,7 @@ func _physics_process(delta):
 		return
 	_effects(delta)
 	_tick(delta)
-	clock += delta*(1.0+minf(player.count_circle*0.09,0.54))*(0.35 if effect("clock") else 1.0)
+	clock += delta*(1.0+_danger_scale())
 	$TempleFloor.material.set_shader_parameter("seconds",clock)
 	grace = maxf(0,grace-delta)
 	_advance(delta)
@@ -294,14 +303,14 @@ func _physics_process(delta):
 			_hurt(hit)
 	item_timer = maxf(0,item_timer-delta)
 	if not player.is_alive or choosing: return
-	if _find_note(): return
+	if not manual_interactions() and _find_note(): return
 	if secret and not met_keeper and player.position.distance_to(keeper_pos)<13+9*body_size:
 		met_keeper = true
 		_start_encounter(preload("res://scripts/ui/dialogue.gd").new())
 		return
-	if player.is_alive and not secret and not shortcut:
+	if player.is_alive and not secret and not shortcut and not manual_interactions():
 		for chest in chests:
-			if player.position.distance_to(chest)<12+9*body_size+5*build.count("key"):
+			if player.position.distance_to(chest)<12+9*body_size:
 				chests.erase(chest)
 				_open_chest()
 				return
@@ -360,7 +369,7 @@ func _paint():
 		ink.draw_set_transform(Vector2.ZERO)
 
 func chain_time() -> float:
-	return CHAIN_TIME+2.0*build.count("wax")
+	return CHAIN_TIME
 
 func _start_encounter(scene: CanvasLayer):
 	encounter = scene
@@ -413,17 +422,23 @@ func _present_choice():
 	if not player.is_alive:
 		choosing = false
 		return
-	build.xp -= build.needed()
-	build.level += 1
-	add_child(Choice.new())
+	while build.xp>=build.needed():
+		build.xp-=build.needed()
+		build.level+=1
+		player.add_segment()
+		_resize_body()
+		_check_gate()
+		if build.level%5==0:
+			add_child(Choice.new())
+			return
+	finish_choice("")
 
-func finish_choice(id: String):
-	if id=="ember": hint_time=5
+func finish_choice(_id: String):
 	if build.xp>=build.needed():
 		_present_choice.call_deferred()
 	else:
-		choosing = false
-		get_tree().paused = false
+		choosing=false
+		get_tree().paused=false
 		relic_bar.queue_redraw()
 
 var temple := false
@@ -554,6 +569,9 @@ func _notes():
 	if shortcut and not build.seen.has("wall"): found["wall"]=_point(10.5*TAU/SECTORS,-2)
 	return found
 
+func manual_interactions():
+	return false
+
 func _find_note():
 	for id in _notes():
 		if player.position.distance_to(_notes()[id])<22:
@@ -571,8 +589,7 @@ func read_note(id):
 	UI.shade(note_panel)
 	var card=UI.panel(note_panel,Rect2(90,52,460,216),UI.GOLD)
 	UI.label(card,build.NOTES[id][0],0,18,460,20,UI.GOLD)
-	var body=UI.label(card,build.NOTES[id][1],35,60,390,15,UI.PAPER)
-	body.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	UI.paragraph(card,build.NOTES[id][1],Rect2(32,49,396,106),15)
 	var btn=UI.button(card,"В кодекс",func():
 		note_panel.queue_free()
 		finish_encounter())
@@ -583,7 +600,7 @@ func binding(i):
 	return build.cfg.get_value("keys",str(i),[KEY_A,KEY_D,KEY_1,KEY_2,KEY_3,KEY_4,KEY_5,KEY_6,KEY_E][i])
 
 func turn_rate():
-	return (1.8 if effect("step") else 1.0)+(0.3 if build.count("ice") and build.count("wax") else 0.0)
+	return (2.1 if build.dash else 1.0)
 
 func effect(id):
 	return build.active.get(id,0)>0
@@ -591,12 +608,7 @@ func effect(id):
 func cast(id):
 	if not build.rank(id) or build.cooldown.get(id,0)>0: return
 	match id:
-		"ember":
-			if absf(section()-8.45)>0.26 or lane!=1 or target!=lane:
-				hint_time=3
-				return
-			shortcut=true
-			grace=maxf(grace,2.2)
+		"step": return
 		"ward":
 			if crown: return
 			crown=true
@@ -609,17 +621,21 @@ func cast(id):
 		"bounty":
 			if effect(id): return
 			build.active[id]=1
-		_: build.active[id]={"step":4,"speed":3,"clock":5,"magnet":6,"wisdom":10}[id]
+		_: build.active[id]={"step":4,"speed":3,"magnet":6}[id]
 	build.cooldown[id]=build.SKILLS[id][2]*pow(0.9,build.rank(id)-1)
 
 func _tick(delta):
+	turn_lock=maxf(0,turn_lock-delta)
 	hint_time=maxf(0,hint_time-delta)
 	for timers in [build.cooldown,build.active]:
 		for id in timers:
 			if id=="bounty" and is_same(timers,build.active): continue
 			timers[id]=maxf(0,timers[id]-delta)
-	var zoom = (0.72 if temple else 0.81) if player.segments.size()>=10 else (0.82 if temple else 1.0)
+	var zoom = _view_zoom()
 	$Camera2D.zoom=$Camera2D.zoom.move_toward(Vector2.ONE*zoom,delta*0.35)
+
+func _view_zoom():
+	return lerpf(1.40,0.68,clampf((player.segments.size()-2)/8.0,0,1)) if not temple else 0.75
 
 func _shed():
 	player.segments.pop_back().queue_free()
@@ -645,21 +661,8 @@ func _hurt(hit):
 	grace=maxf(grace,1.1)
 
 func _check_gate():
-	gate=not temple and player.segments.size()>=10
+	gate=not temple and build.level>=10
 
-func _next_location():
-	if returning or shortcut: return
-	returning=true
-	var next = load("res://scenes/rings.tscn").instantiate()
-	next.build=build
-	next.score=score
-	next.charges=charges
-	next.shield=shield
-	next.crown=crown
-	next.met_keeper=met_keeper
-	next.start_length=player.segments.size()
-	get_tree().change_scene_to_node(next)
-
-var start_length := 3
+var start_length := 2
 func _restore():
 	while player.segments.size()<start_length: player.add_segment()

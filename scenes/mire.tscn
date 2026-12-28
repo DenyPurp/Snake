@@ -14,10 +14,10 @@ script = ExtResource("1")
 
 [node name="TempleFloor" type="ColorRect" parent="."]
 material = SubResource("Temple")
-offset_left = -2048.0
-offset_top = -2048.0
-offset_right = 2048.0
-offset_bottom = 2048.0
+offset_left = -2560.0
+offset_top = -2560.0
+offset_right = 2560.0
+offset_bottom = 2560.0
 mouse_filter = 2
 
 [node name="HeadSnake" parent="." instance=ExtResource("2")]

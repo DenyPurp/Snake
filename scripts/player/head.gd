@@ -52,7 +52,7 @@ func _ready():
 	slow_timer.timeout.connect(_on_slow_timer_timeout)
 	add_child(slow_timer)
 	
-	for i in range(3):
+	for i in range(2):
 		add_segment()
 
 func _physics_process(delta):
@@ -178,7 +178,7 @@ func update_segments():
 	segment_rotations.resize(segment_positions.size())
 
 func grow():
-	add_segment()
+	if not "build" in get_parent(): add_segment()
 	fruit_collected.emit()
 	
 func set_circle(new_count_circle : int) -> void:
