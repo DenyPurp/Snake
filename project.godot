@@ -19,17 +19,17 @@ run/main_scene="uid://npeiis22twna"
 config/features=PackedStringArray("4.8", "Mobile")
 config/icon="res://sprites/icon.svg"
 
+[autoload]
+
+GamePalette="*res://scripts/palette.gd"
+
 [display]
 
 window/size/viewport_width=640
 window/size/viewport_height=320
 window/size/window_width_override=1280
 window/size/window_height_override=720
-window/stretch/mode="viewport"
-
-[autoload]
-
-GameState="*res://scripts/game_state.gd"
+window/stretch/mode="canvas_items"
 
 [editor]
 
@@ -165,111 +165,6 @@ ui_right={
 "script": null
 )]
 }
-steer_left={
-"deadzone": 0.2,
-"events": [Object(InputEventKey,
-"resource_local_to_scene": false,
-"resource_name": "",
-"device": -1,
-"window_id": 0,
-"alt_pressed": false,
-"shift_pressed": false,
-"ctrl_pressed": false,
-"meta_pressed": false,
-"pressed": false,
-"keycode": 0,
-"physical_keycode": 65,
-"key_label": 0,
-"unicode": 97,
-"location": 0,
-"echo": false,
-"script": null
-)]
-}
-steer_right={
-"deadzone": 0.2,
-"events": [Object(InputEventKey,
-"resource_local_to_scene": false,
-"resource_name": "",
-"device": -1,
-"window_id": 0,
-"alt_pressed": false,
-"shift_pressed": false,
-"ctrl_pressed": false,
-"meta_pressed": false,
-"pressed": false,
-"keycode": 0,
-"physical_keycode": 68,
-"key_label": 0,
-"unicode": 100,
-"location": 0,
-"echo": false,
-"script": null
-)]
-}
-steer_forward={
-"deadzone": 0.2,
-"events": [Object(InputEventKey,
-"resource_local_to_scene": false,
-"resource_name": "",
-"device": -1,
-"window_id": 0,
-"alt_pressed": false,
-"shift_pressed": false,
-"ctrl_pressed": false,
-"meta_pressed": false,
-"pressed": false,
-"keycode": 0,
-"physical_keycode": 87,
-"key_label": 0,
-"unicode": 119,
-"location": 0,
-"echo": false,
-"script": null
-)]
-}
-steer_back={
-"deadzone": 0.2,
-"events": [Object(InputEventKey,
-"resource_local_to_scene": false,
-"resource_name": "",
-"device": -1,
-"window_id": 0,
-"alt_pressed": false,
-"shift_pressed": false,
-"ctrl_pressed": false,
-"meta_pressed": false,
-"pressed": false,
-"keycode": 0,
-"physical_keycode": 83,
-"key_label": 0,
-"unicode": 115,
-"location": 0,
-"echo": false,
-"script": null
-)]
-}
-boost={
-"deadzone": 0.2,
-"events": [Object(InputEventKey,
-"resource_local_to_scene": false,
-"resource_name": "",
-"device": -1,
-"window_id": 0,
-"alt_pressed": false,
-"shift_pressed": false,
-"ctrl_pressed": false,
-"meta_pressed": false,
-"pressed": false,
-"keycode": 0,
-"physical_keycode": 32,
-"key_label": 0,
-"unicode": 32,
-"location": 0,
-"echo": false,
-"script": null
-)]
-}
 pause={
 "deadzone": 0.2,
 "events": [Object(InputEventKey,
@@ -298,6 +193,10 @@ pause={
 2d_physics/layer_2="player"
 2d_physics/layer_3="food"
 2d_physics/layer_4="wall"
+
+[physics]
+
+common/physics_interpolation=true
 
 [rendering]
 

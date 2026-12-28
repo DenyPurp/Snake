@@ -1,0 +1,33 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/rings.gd" id="1"]
+[ext_resource type="PackedScene" path="res://scenes/player/head_snake.tscn" id="2"]
+[ext_resource type="Shader" path="res://sprites/rings.gdshader" id="3"]
+[ext_resource type="Texture2D" path="res://sprites/crypt.png" id="4"]
+
+[sub_resource type="ShaderMaterial" id="Temple"]
+shader = ExtResource("3")
+shader_parameter/atlas = ExtResource("4")
+
+[node name="Temple" type="Node"]
+script = ExtResource("1")
+metadata/location_index = 2
+
+[node name="TempleFloor" type="ColorRect" parent="."]
+material = SubResource("Temple")
+offset_left = -2048.0
+offset_top = -2048.0
+offset_right = 2048.0
+offset_bottom = 2048.0
+mouse_filter = 2
+
+[node name="HeadSnake" parent="." instance=ExtResource("2")]
+position = Vector2(0, 0)
+
+[node name="CanvasLayer" type="CanvasLayer" parent="HeadSnake"]
+
+[node name="Camera2D" type="Camera2D" parent="."]
+position = Vector2(0,0)
+ignore_rotation = true
+zoom = Vector2(0.82, 0.82)
+process_callback = 0

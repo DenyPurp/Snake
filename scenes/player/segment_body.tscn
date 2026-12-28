@@ -5,5 +5,5 @@
 [node name="SegmentBody" type="Node2D"]
 
 [node name="Sprite2D" type="Sprite2D" parent="."]
-scale = Vector2(2, 2)
+texture_filter = 1
 texture = ExtResource("1_m41ea")
