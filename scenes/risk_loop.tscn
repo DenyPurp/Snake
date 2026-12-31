@@ -1,0 +1,38 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/risk_loop.gd" id="1"]
+[ext_resource type="Texture2D" uid="uid://bj5lgfvh7ol7b" path="res://sprites/bog.png" id="2"]
+[ext_resource type="Script" path="res://scripts/ui/risk_hud.gd" id="3"]
+[ext_resource type="Shader" path="res://sprites/bog.gdshader" id="4"]
+
+[ext_resource type="Script" path="res://scripts/cell_road.gd" id="5"]
+
+[sub_resource type="ShaderMaterial" id="Water"]
+shader = ExtResource("4")
+
+[node name="RiskLoop" type="Node2D"]
+physics_interpolation_mode = 2
+script = ExtResource("1")
+
+[node name="Marsh" type="Sprite2D" parent="."]
+z_index = -1
+material = SubResource("Water")
+texture = ExtResource("2")
+
+[node name="Road" type="Node2D" parent="."]
+z_index = -1
+script = ExtResource("5")
+
+[node name="Camera2D" type="Camera2D" parent="."]
+process_callback = 1
+
+[node name="CanvasLayer" type="CanvasLayer" parent="."]
+
+[node name="HUD" type="Control" parent="CanvasLayer"]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+script = ExtResource("3")
